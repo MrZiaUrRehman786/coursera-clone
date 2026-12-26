@@ -39,7 +39,7 @@ function cfg_value(array $env_keys, string $local_key, $default = '')
 // ----------------------------------------------------------------------------
 define('DB_HOST', (string) cfg_value(['MYSQLHOST', 'DB_HOST'], 'DB_HOST', '127.0.0.1'));
 define('DB_PORT', (string) cfg_value(['MYSQLPORT', 'DB_PORT'], 'DB_PORT', '3306'));
-define('DB_NAME', (string) cfg_value(['MYSQLDATABASE', 'DB_NAME'], 'DB_NAME', 'coursera_clone'));
+define('DB_NAME', (string) cfg_value(['MYSQLDATABASE', 'MYSQL_DATABASE', 'DB_NAME'], 'DB_NAME', 'coursera_clone'));
 define('DB_USER', (string) cfg_value(['MYSQLUSER', 'DB_USER'], 'DB_USER', 'root'));
 define('DB_PASS', (string) cfg_value(['MYSQLPASSWORD', 'DB_PASS'], 'DB_PASS', ''));
 
