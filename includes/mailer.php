@@ -57,7 +57,52 @@ function smtp_send_command($socket, string $command, int $expected_code): array
 }
 
 /**
- * Sends an HTML email via SMTP with STARTTLS and AUTH LOGIN.
+ * Sends an HTML email via an HTTPS relay webhook (e.g., Google Apps Script)
+ * when running on cloud hosts like Railway free tier that block SMTP ports 587/465.
+ * Uses only PHP's built-in stream_context_create() + file_get_contents() (zero libraries).
+ *
+ * @param string $to_email  Recipient email address
+ * @param string $to_name   Recipient full name
+ * @param string $subject   Email subject line
+ * @param string $html_body HTML content of the email
+ * @return array ['success' => bool, 'error' => string|null]
+ */
+function send_via_https_relay(string $to_email, string $to_name, string $subject, string $html_body): array
+{
+    $payload = json_encode([
+        'secret'  => MAIL_WEBHOOK_SECRET,
+        'to'      => $to_email,
+        'name'    => $to_name,
+        'subject' => $subject,
+        'html'    => $html_body,
+    ]);
+
+    $context = stream_context_create([
+        'http' => [
+            'method'          => 'POST',
+            'header'          => "Content-Type: application/json\r\nAccept: application/json\r\n",
+            'content'         => $payload,
+            'timeout'         => 12,
+            'follow_location' => 1,
+            'ignore_errors'   => true,
+        ],
+    ]);
+
+    $result = @file_get_contents(MAIL_WEBHOOK_URL, false, $context);
+    if ($result === false) {
+        return ['success' => false, 'error' => 'Could not reach HTTPS email relay.'];
+    }
+
+    $decoded = json_decode($result, true);
+    if (is_array($decoded) && !empty($decoded['success'])) {
+        return ['success' => true, 'error' => null];
+    }
+
+    return ['success' => false, 'error' => $decoded['error'] ?? 'HTTPS email relay returned an unexpected response.'];
+}
+
+/**
+ * Sends an HTML email via HTTPS relay (if configured) or direct SMTP with STARTTLS.
  *
  * @param string $to_email  Recipient email address
  * @param string $to_name   Recipient full name
@@ -67,7 +112,12 @@ function smtp_send_command($socket, string $command, int $expected_code): array
  */
 function send_smtp_email(string $to_email, string $to_name, string $subject, string $html_body): array
 {
-    // Step 1: Open TCP connection to SMTP server (e.g., smtp.gmail.com:587)
+    // If an HTTPS relay URL is configured (for Railway / Render free tier), use port 443
+    if (defined('MAIL_WEBHOOK_URL') && MAIL_WEBHOOK_URL !== '') {
+        return send_via_https_relay($to_email, $to_name, $subject, $html_body);
+    }
+
+    // Step 1: Open TCP connection to SMTP server (e.g., smtp.gmail.com:587) with fast 6s timeout
     $context = stream_context_create([
         'ssl' => [
             'verify_peer'       => true,
@@ -80,7 +130,7 @@ function send_smtp_email(string $to_email, string $to_name, string $subject, str
         'tcp://' . SMTP_HOST . ':' . SMTP_PORT,
         $errno,
         $errstr,
-        15,
+        6,
         STREAM_CLIENT_CONNECT,
         $context
     );
@@ -89,7 +139,7 @@ function send_smtp_email(string $to_email, string $to_name, string $subject, str
         return ['success' => false, 'error' => "Could not connect to SMTP server: {$errstr} ({$errno})"];
     }
 
-    stream_set_timeout($socket, 15);
+    stream_set_timeout($socket, 8);
 
     // Step 2: Read initial server greeting (expects 220)
     $greeting = smtp_read_response($socket);

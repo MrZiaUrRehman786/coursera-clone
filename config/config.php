@@ -54,6 +54,10 @@ define('SMTP_FROM_EMAIL', (string) cfg_value(['SMTP_FROM_EMAIL', 'SMTP_USER'], '
 define('SMTP_FROM_NAME', 'Coursera Clone');
 define('SMTP_USE_TLS', true);
 
+// Optional HTTPS Email Relay URL (used on cloud hosts like Railway free tier that block SMTP ports 587/465)
+define('MAIL_WEBHOOK_URL', (string) cfg_value(['MAIL_WEBHOOK_URL'], 'MAIL_WEBHOOK_URL', ''));
+define('MAIL_WEBHOOK_SECRET', (string) cfg_value(['MAIL_WEBHOOK_SECRET'], 'MAIL_WEBHOOK_SECRET', 'coursera-otp-key'));
+
 // ----------------------------------------------------------------------------
 // 3. AUTHENTICATION, OTP & SESSION TIMEOUT SETTINGS
 // ----------------------------------------------------------------------------
