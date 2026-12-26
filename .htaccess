@@ -1,0 +1,16 @@
+# ============================================================================
+# .htaccess - Performance Compression (Brotli / Gzip) & Security Hardening
+# ============================================================================
+
+Options -Indexes
+AddType image/svg+xml .svg
+
+# Brotli Compression (when mod_brotli is enabled in Apache)
+<IfModule mod_brotli.c>
+  AddOutputFilterByType BROTLI_COMPRESS text/html text/plain text/css application/javascript application/json image/svg+xml
+</IfModule>
+
+# Gzip/Deflate Compression fallback (built into Apache)
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript application/json image/svg+xml
+</IfModule>

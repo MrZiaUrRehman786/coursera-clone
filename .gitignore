@@ -1,0 +1,14 @@
+# Local secrets (never push credentials to GitHub)
+config/local.php
+
+# User-uploaded media files (keep .htaccess)
+uploads/thumbnails/*
+uploads/videos/*
+uploads/avatars/*
+!uploads/**/.htaccess
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

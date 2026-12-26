@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 340">
+  <defs>
+    <linearGradient id="g4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F62FE"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="340" fill="url(#g4)"/>
+  <!-- Security Shield Illustration -->
+  <path d="M485 78 L548 104 L548 172 C548 218 520 250 485 268 C450 250 422 218 422 172 L422 104 Z" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.55)" stroke-width="3"/>
+  <path d="M462 172 L478 188 L512 150" fill="none" stroke="#6EE7B7" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Partner Pill & Title -->
+  <rect x="36" y="40" width="90" height="32" rx="16" fill="rgba(255,255,255,0.2)"/>
+  <text x="81" y="61" font-family="Arial,sans-serif" font-size="14" font-weight="bold" fill="#FFFFFF" text-anchor="middle">IBM</text>
+  <text x="36" y="142" font-family="Arial,sans-serif" font-size="30" font-weight="bold" fill="#FFFFFF">Cybersecurity</text>
+  <text x="36" y="178" font-family="Arial,sans-serif" font-size="30" font-weight="bold" fill="#FFFFFF">Analyst</text>
+  <text x="36" y="214" font-family="Arial,sans-serif" font-size="16" fill="#D0E2FF">PDO &#8226; XSS Defense &#8226; Auth</text>
+  <rect x="36" y="246" width="176" height="38" rx="6" fill="#FFFFFF"/>
+  <text x="124" y="270" font-family="Arial,sans-serif" font-size="13" font-weight="bold" fill="#0F62FE" text-anchor="middle">Professional Certificate</text>
+</svg>

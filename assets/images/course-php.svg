@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 340">
+  <defs>
+    <linearGradient id="g5" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#00274C"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="340" fill="url(#g5)"/>
+  <!-- Code Badge Illustration -->
+  <rect x="408" y="84" width="152" height="152" rx="18" fill="rgba(255,203,5,0.14)" stroke="#FFCB05" stroke-width="3"/>
+  <text x="484" y="152" font-family="monospace" font-size="34" font-weight="bold" fill="#FFCB05" text-anchor="middle">&lt;?php</text>
+  <text x="484" y="192" font-family="monospace" font-size="20" font-weight="bold" fill="#FFFFFF" text-anchor="middle">PDO + SQL</text>
+  <!-- Partner Pill & Title -->
+  <rect x="36" y="40" width="194" height="32" rx="16" fill="rgba(255,203,5,0.2)"/>
+  <text x="133" y="61" font-family="Arial,sans-serif" font-size="13" font-weight="bold" fill="#FFCB05" text-anchor="middle">UNIVERSITY OF MICHIGAN</text>
+  <text x="36" y="142" font-family="Arial,sans-serif" font-size="29" font-weight="bold" fill="#FFFFFF">Full-Stack PHP</text>
+  <text x="36" y="178" font-family="Arial,sans-serif" font-size="29" font-weight="bold" fill="#FFFFFF">&amp; MySQL Apps</text>
+  <text x="36" y="214" font-family="Arial,sans-serif" font-size="16" fill="#D2E3FC">CRUD &#8226; File Uploads &#8226; OTP</text>
+  <rect x="36" y="246" width="124" height="38" rx="6" fill="#FFCB05"/>
+  <text x="98" y="270" font-family="Arial,sans-serif" font-size="13" font-weight="bold" fill="#00274C" text-anchor="middle">Course</text>
+</svg>
