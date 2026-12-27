@@ -290,25 +290,339 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   // --------------------------------------------------------------------------
-  // 4. LIVE AJAX COURSE SEARCH & FILTERING (index.php)
+  // 4. SMART LIVE SEARCH, FUZZY AUTOCOMPLETE DROPDOWNS & FILTERING
   // --------------------------------------------------------------------------
   const courseGrid = document.getElementById('courseGrid');
   const categoryPills = document.querySelectorAll('.category-pill');
   const levelFilter = document.getElementById('levelFilter');
+  const priceFilter = document.getElementById('priceFilter');
+  const sortFilter = document.getElementById('sortFilter');
   const catalogSearch = document.getElementById('catalogSearchInput');
+  const catalogClearBtn = document.getElementById('catalogSearchClear');
+  const catalogDropdown = document.getElementById('catalogSearchDropdown');
   const headerSearchForm = document.getElementById('headerSearchForm');
   const headerSearchInput = document.getElementById('headerSearchInput');
+  const headerClearBtn = document.getElementById('headerSearchClear');
+  const headerDropdown = document.getElementById('headerSearchDropdown');
   const courseCountLabel = document.getElementById('courseCountLabel');
+  const spellBanner = document.getElementById('searchSpellBanner');
+
+  const RECENT_KEY = 'coursera_recent_searches';
+
+  function getRecentSearches() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+      return Array.isArray(raw) ? raw.slice(0, 5) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveRecentSearch(term) {
+    const clean = (term || '').trim();
+    if (clean.length < 2) return;
+    let list = getRecentSearches().filter((t) => t.toLowerCase() !== clean.toLowerCase());
+    list.unshift(clean);
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 5)));
+    } catch (e) {}
+  }
+
+  function clearRecentSearches() {
+    try { localStorage.removeItem(RECENT_KEY); } catch (e) {}
+  }
+
+  /**
+   * Highlights matching query substring safely inside escaped text.
+   */
+  function highlightMatch(text, query) {
+    const safe = escapeHtml(text || '');
+    const q = (query || '').trim();
+    if (q.length < 2) return safe;
+    const escapedQ = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    try {
+      return safe.replace(new RegExp('(' + escapedQ + ')', 'ig'), '<mark class="ac-highlight">$1</mark>');
+    } catch (e) {
+      return safe;
+    }
+  }
+
+  function syncClearButton(inputEl, clearBtn) {
+    if (!inputEl || !clearBtn) return;
+    clearBtn.style.display = inputEl.value.trim() !== '' ? 'inline-flex' : 'none';
+  }
+
+  // Reusable controller for both Catalog & Navbar autocomplete dropdowns
+  let loadCoursesFn = null;
+  let activeCategoryRef = courseGrid ? (courseGrid.dataset.initialCategory || 'All') : 'All';
+
+  function applySearchTerm(term, scrollToCatalog = true, exactOnly = false) {
+    const value = (term || '').trim();
+    if (value) saveRecentSearch(value);
+    if (catalogSearch) {
+      catalogSearch.value = value;
+      syncClearButton(catalogSearch, catalogClearBtn);
+    }
+    if (headerSearchInput) {
+      headerSearchInput.value = value;
+      syncClearButton(headerSearchInput, headerClearBtn);
+    }
+    if (courseGrid && typeof loadCoursesFn === 'function') {
+      loadCoursesFn(1, exactOnly);
+      if (scrollToCatalog) {
+        document.getElementById('catalogSection')?.scrollIntoView({ behavior: 'smooth' });
+      }
+    } else if (value) {
+      window.location.href = 'index.php?q=' + encodeURIComponent(value) + (exactOnly ? '&exact=1' : '') + '#catalogSection';
+    }
+  }
+
+  function initAutocomplete(inputEl, dropdownEl, clearBtn, wrapEl) {
+    if (!inputEl || !dropdownEl) return;
+    let acTimer = null;
+    let focusedIdx = -1;
+
+    function closeDropdown() {
+      dropdownEl.classList.remove('open');
+      inputEl.setAttribute('aria-expanded', 'false');
+      focusedIdx = -1;
+    }
+
+    function openDropdown() {
+      dropdownEl.classList.add('open');
+      inputEl.setAttribute('aria-expanded', 'true');
+    }
+
+    function getNavItems() {
+      return Array.from(dropdownEl.querySelectorAll('.ac-keyword-item, .ac-course-item'));
+    }
+
+    function updateFocusHighlight(items) {
+      items.forEach((el, i) => el.classList.toggle('ac-active', i === focusedIdx));
+      if (focusedIdx >= 0 && items[focusedIdx]) {
+        items[focusedIdx].scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    function renderCourseRow(c, term, isSuggested = false) {
+      const priceLabel = parseFloat(c.price) <= 0 ? 'Free' : '$' + parseFloat(c.price).toFixed(2);
+      const rating = parseFloat(c.avg_rating) > 0 ? parseFloat(c.avg_rating).toFixed(1) : '4.8';
+      const fuzzyTag = (!isSuggested && c.match_type === 'fuzzy')
+        ? '<span class="ac-fuzzy-pill">Similar</span>'
+        : (isSuggested ? '<span class="ac-fuzzy-pill">Suggested</span>' : '');
+
+      return `
+        <a href="course.php?id=${c.id}" class="ac-course-item" role="option">
+          <img src="${escapeHtml(c.thumbnail)}" alt="" class="ac-course-thumb" loading="lazy">
+          <div class="ac-course-info">
+            <div class="ac-course-title">${highlightMatch(c.title, term)}${fuzzyTag}</div>
+            <div class="ac-course-meta">${escapeHtml(c.partner_name)} &middot; ${escapeHtml(c.level)} &middot; &#9733; ${rating}</div>
+          </div>
+          <span class="ac-course-price">${escapeHtml(priceLabel)}</span>
+        </a>
+      `;
+    }
+
+    function renderDropdown(data, typedTerm) {
+      let html = '';
+      const recent = getRecentSearches();
+
+      // Empty query view: Recent Searches + Trending Keywords + Popular Courses
+      if (!typedTerm) {
+        if (recent.length > 0) {
+          html += '<div class="ac-section-header"><span>Recent Searches</span><button type="button" class="ac-clear-recent" data-clear-recent="1">Clear</button></div>';
+          recent.forEach((r) => {
+            html += `<button type="button" class="ac-keyword-item" data-pick-term="${escapeHtml(r)}" role="option">
+              <span class="ac-keyword-icon">&#128337;</span><span>${escapeHtml(r)}</span><span class="ac-keyword-type">Recent</span></button>`;
+          });
+          html += '<div class="ac-divider"></div>';
+        }
+        if (data.keywords && data.keywords.length > 0) {
+          html += '<div class="ac-section-header"><span>Trending Keywords</span></div><div class="ac-chip-row">';
+          data.keywords.forEach((kw) => {
+            html += `<button type="button" class="ac-mini-chip" data-pick-term="${escapeHtml(kw)}">${escapeHtml(kw)}</button>`;
+          });
+          html += '</div>';
+        }
+        if (data.courses && data.courses.length > 0) {
+          html += '<div class="ac-divider"></div><div class="ac-section-header"><span>Popular Courses</span></div>';
+          data.courses.forEach((c) => { html += renderCourseRow(c, '', false); });
+        }
+        dropdownEl.innerHTML = html;
+        openDropdown();
+        return;
+      }
+
+      // Spelling correction notice inside dropdown
+      if (data.was_corrected && data.corrected_query) {
+        html += `<div class="ac-spell-banner">Did you mean: <button type="button" class="spell-link-btn" data-pick-term="${escapeHtml(data.corrected_query)}"><strong>${escapeHtml(data.corrected_query)}</strong></button>? Showing closest matches.</div>`;
+      }
+
+      const activeTerm = data.was_corrected ? data.corrected_query : typedTerm;
+
+      // Autocomplete Keyword Suggestions
+      if (data.keywords && data.keywords.length > 0) {
+        html += '<div class="ac-section-header"><span>Autocomplete Suggestions</span></div>';
+        data.keywords.forEach((kw) => {
+          html += `<button type="button" class="ac-keyword-item" data-pick-term="${escapeHtml(kw)}" role="option">
+            <span class="ac-keyword-icon"><svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></span>
+            <span>${highlightMatch(kw, activeTerm)}</span>
+            <span class="ac-keyword-type">Keyword</span>
+          </button>`;
+        });
+      }
+
+      // Matching Categories & Partners quick chips
+      const metaChips = [];
+      (data.categories || []).forEach((cat) => metaChips.push({ label: cat, kind: 'cat' }));
+      (data.partners || []).forEach((par) => metaChips.push({ label: par, kind: 'partner' }));
+      if (metaChips.length > 0) {
+        html += '<div class="ac-section-header"><span>Topics &amp; Partners</span></div><div class="ac-chip-row">';
+        metaChips.forEach((ch) => {
+          html += `<button type="button" class="ac-mini-chip" data-pick-term="${escapeHtml(ch.label)}" data-pick-kind="${ch.kind}">${escapeHtml(ch.label)}</button>`;
+        });
+        html += '</div>';
+      }
+
+      // Top Matching Courses OR No-Match Fallback Suggestions
+      if (data.courses && data.courses.length > 0) {
+        html += '<div class="ac-divider"></div><div class="ac-section-header"><span>Matching Courses (' + (data.total_count || data.courses.length) + ')</span></div>';
+        data.courses.forEach((c) => { html += renderCourseRow(c, activeTerm, false); });
+        html += `<button type="button" class="ac-footer-btn" data-pick-term="${escapeHtml(activeTerm)}">View all results for &ldquo;${escapeHtml(activeTerm)}&rdquo; &rarr;</button>`;
+      } else {
+        html += `<div class="ac-no-match-box">No exact matches found for <strong>&ldquo;${escapeHtml(typedTerm)}&rdquo;</strong>. Try one of these popular courses instead:</div>`;
+        if (data.suggested_courses && data.suggested_courses.length > 0) {
+          html += '<div class="ac-section-header"><span>Suggested Courses</span></div>';
+          data.suggested_courses.forEach((sc) => { html += renderCourseRow(sc, '', true); });
+        }
+      }
+
+      dropdownEl.innerHTML = html;
+      openDropdown();
+    }
+
+    async function fetchSuggestions(term) {
+      const cat = activeCategoryRef || 'All';
+      const lvl = levelFilter ? levelFilter.value : 'All';
+      const prc = priceFilter ? priceFilter.value : 'all';
+      const params = new URLSearchParams({ q: term, category: cat, level: lvl, price_type: prc });
+      try {
+        const res = await fetchWithTimeout('api/search_suggest.php?' + params.toString(), {}, 6000);
+        const data = await res.json();
+        if (data && data.success) {
+          focusedIdx = -1;
+          renderDropdown(data, term);
+        }
+      } catch (err) {
+        // Ignore transient aborted autocomplete requests
+      }
+    }
+
+    inputEl.addEventListener('focus', function () {
+      fetchSuggestions(inputEl.value.trim());
+    });
+
+    inputEl.addEventListener('input', function () {
+      syncClearButton(inputEl, clearBtn);
+      clearTimeout(acTimer);
+      acTimer = setTimeout(() => fetchSuggestions(inputEl.value.trim()), 180);
+    });
+
+    // Keyboard navigation: ArrowDown, ArrowUp, Enter, Escape
+    inputEl.addEventListener('keydown', function (e) {
+      const isOpen = dropdownEl.classList.contains('open');
+      const items = getNavItems();
+
+      if (e.key === 'Escape') {
+        closeDropdown();
+        return;
+      }
+      if (!isOpen || items.length === 0) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        focusedIdx = (focusedIdx + 1) % items.length;
+        updateFocusHighlight(items);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        focusedIdx = (focusedIdx - 1 + items.length) % items.length;
+        updateFocusHighlight(items);
+      } else if (e.key === 'Enter' && focusedIdx >= 0 && items[focusedIdx]) {
+        e.preventDefault();
+        items[focusedIdx].click();
+        closeDropdown();
+      }
+    });
+
+    dropdownEl.addEventListener('click', function (e) {
+      if (e.target.closest('[data-clear-recent]')) {
+        clearRecentSearches();
+        fetchSuggestions('');
+        return;
+      }
+      const pickBtn = e.target.closest('[data-pick-term]');
+      if (pickBtn) {
+        const term = pickBtn.dataset.pickTerm || '';
+        closeDropdown();
+        applySearchTerm(term, true, false);
+      }
+    });
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        inputEl.value = '';
+        syncClearButton(inputEl, clearBtn);
+        if (inputEl === catalogSearch && headerSearchInput) {
+          headerSearchInput.value = '';
+          syncClearButton(headerSearchInput, headerClearBtn);
+        } else if (inputEl === headerSearchInput && catalogSearch) {
+          catalogSearch.value = '';
+          syncClearButton(catalogSearch, catalogClearBtn);
+        }
+        if (courseGrid && typeof loadCoursesFn === 'function') {
+          loadCoursesFn(1, false);
+        }
+        fetchSuggestions('');
+        inputEl.focus();
+      });
+    }
+
+    document.addEventListener('click', function (e) {
+      if (wrapEl && !wrapEl.contains(e.target)) {
+        closeDropdown();
+      }
+    });
+
+    syncClearButton(inputEl, clearBtn);
+  }
+
+  // Always activate Navbar Search Autocomplete across EVERY page
+  initAutocomplete(headerSearchInput, headerDropdown, headerClearBtn, document.getElementById('headerSearchWrap'));
+
+  // Handle header search form submit cleanly
+  if (headerSearchForm && headerSearchInput) {
+    headerSearchForm.addEventListener('submit', function (event) {
+      const qVal = headerSearchInput.value.trim();
+      if (headerDropdown) headerDropdown.classList.remove('open');
+      if (courseGrid) {
+        event.preventDefault();
+        applySearchTerm(qVal, true, false);
+      } else if (qVal) {
+        saveRecentSearch(qVal);
+      }
+    });
+  }
 
   if (courseGrid) {
     let activeCategory = courseGrid.dataset.initialCategory || 'All';
+    activeCategoryRef = activeCategory;
     let currentPage = 1;
     let searchDebounce = null;
     const paginationBar = document.getElementById('coursePagination');
 
-    /**
-     * Renders animated skeleton placeholder cards while AJAX courses load.
-     */
+    // Activate Catalog Search Autocomplete too
+    initAutocomplete(catalogSearch, catalogDropdown, catalogClearBtn, document.getElementById('catalogSearchWrap'));
+
     function renderSkeletons(count = 3) {
       let html = '';
       for (let i = 0; i < count; i++) {
@@ -324,17 +638,47 @@ document.addEventListener('DOMContentLoaded', function () {
       courseGrid.innerHTML = html;
     }
 
-    async function loadCoursesAjax(page = 1) {
+    function updateSpellBanner(data) {
+      if (!spellBanner) return;
+      if (data.was_corrected && data.corrected_query) {
+        spellBanner.innerHTML =
+          `<span>Showing results for <strong>&ldquo;${escapeHtml(data.corrected_query)}&rdquo;</strong> ` +
+          `(auto-corrected from <em>&ldquo;${escapeHtml(data.original_query)}&rdquo;</em>).</span>` +
+          `<button type="button" class="spell-link-btn" id="searchExactInsteadBtn" data-raw="${escapeHtml(data.original_query)}">` +
+          `Search exact &ldquo;${escapeHtml(data.original_query)}&rdquo; instead</button>`;
+        spellBanner.classList.add('visible');
+      } else {
+        spellBanner.innerHTML = '';
+        spellBanner.classList.remove('visible');
+      }
+    }
+
+    if (spellBanner) {
+      spellBanner.addEventListener('click', function (e) {
+        const exactBtn = e.target.closest('#searchExactInsteadBtn');
+        if (exactBtn) {
+          applySearchTerm(exactBtn.dataset.raw || '', false, true);
+        }
+      });
+    }
+
+    async function loadCoursesAjax(page = 1, exactOnly = false) {
       currentPage = page;
+      activeCategoryRef = activeCategory;
       const query = (catalogSearch ? catalogSearch.value : '').trim();
       const level = levelFilter ? levelFilter.value : 'All';
+      const priceType = priceFilter ? priceFilter.value : 'all';
+      const sort = sortFilter ? sortFilter.value : 'relevance';
 
       const params = new URLSearchParams({
         q: query,
         category: activeCategory,
         level: level,
+        price_type: priceType,
+        sort: sort,
         page: String(currentPage)
       });
+      if (exactOnly) params.set('exact', '1');
 
       renderSkeletons(3);
 
@@ -347,12 +691,63 @@ document.addEventListener('DOMContentLoaded', function () {
           return;
         }
 
-        renderCourseCards(data.courses, data.total_count ?? data.courses.length);
+        updateSpellBanner(data);
+        renderCourseCards(
+          data.courses,
+          data.total_count ?? data.courses.length,
+          data.original_query || query,
+          data.suggested_courses || [],
+          data.suggested_keywords || []
+        );
         renderPagination(data.page || 1, data.total_pages || 1);
       } catch (err) {
         const msg = err.name === 'AbortError' ? 'Request timed out. Please try again.' : 'Network error while loading courses.';
         showToast(msg, 'error');
       }
+    }
+
+    loadCoursesFn = loadCoursesAjax;
+
+    function buildCardHtml(course, isSuggested = false) {
+      const priceLabel = parseFloat(course.price) <= 0 ? 'Free' : '$' + parseFloat(course.price).toFixed(2);
+      const avgRating = parseFloat(course.avg_rating) > 0 ? parseFloat(course.avg_rating).toFixed(1) : '4.8';
+      const reviewCount = Math.max(1, parseInt(course.review_count || 0, 10));
+      const monogram = (course.partner_name || 'C').trim().charAt(0).toUpperCase();
+      const isSaved = Boolean(course.wishlisted);
+      const credType = parseFloat(course.price) >= 45 ? 'SPECIALIZATION' : 'PROFESSIONAL CERTIFICATE';
+      const badgeHtml = isSuggested ? '<span class="degree-online-pill">RECOMMENDED</span>' : '';
+
+      return `
+        <article class="course-card ${isSuggested ? 'suggested-card' : ''}">
+          <div class="course-thumb-wrap img-skeleton-wrap loaded">
+            <a href="course.php?id=${course.id}" class="course-thumb-link">
+              <img src="${escapeHtml(course.thumbnail)}" alt="${escapeHtml(course.title)}" class="course-thumb lazy-fade-img is-loaded" width="600" height="340" loading="lazy" decoding="async">
+            </a>
+            ${badgeHtml}
+            <span class="course-price-badge">${escapeHtml(priceLabel)}</span>
+            <button type="button" class="wishlist-heart-btn ${isSaved ? 'saved' : ''}" data-course-id="${course.id}" aria-label="Save course">
+              ${isSaved ? '&#9829;' : '&#9825;'}
+            </button>
+          </div>
+          <div class="course-body">
+            <div class="partner-row">
+              <span class="partner-monogram">${escapeHtml(monogram)}</span>
+              <div class="course-partner" style="margin-bottom:0;">${escapeHtml(course.partner_name)}</div>
+            </div>
+            <h3 class="course-title">
+              <a href="course.php?id=${course.id}">${escapeHtml(course.title)}</a>
+            </h3>
+            <p style="font-size:13px;color:var(--text-muted);margin:0 0 8px;">
+              ${escapeHtml(course.category)} &middot; ${escapeHtml(course.level)} &middot; ${escapeHtml(course.duration)}
+            </p>
+            <div class="course-cred-label">${credType}</div>
+            <div class="course-meta">
+              <span class="rating-stars">&#9733; ${escapeHtml(avgRating)} <small style="color:var(--text-muted);font-weight:400;">(${reviewCount})</small></span>
+              <a href="course.php?id=${course.id}" class="btn btn-outline btn-sm">View Program</a>
+            </div>
+          </div>
+        </article>
+      `;
     }
 
     function renderPagination(page, totalPages) {
@@ -380,60 +775,56 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     }
 
-    function renderCourseCards(courses, totalCount) {
+    function renderCourseCards(courses, totalCount, rawQuery = '', suggestedCourses = [], suggestedKeywords = []) {
       if (courseCountLabel) {
         courseCountLabel.textContent = totalCount + (totalCount === 1 ? ' course found' : ' courses found');
       }
 
       if (courses.length === 0) {
-        courseGrid.innerHTML =
-          '<div class="empty-state">' +
-          '<h3>No matching courses found</h3>' +
-          '<p>Try a different search keyword, category, or difficulty level.</p>' +
-          '</div>';
+        const chipsHtml = suggestedKeywords.map(
+          (kw) => `<button type="button" class="quick-chip" data-search="${escapeHtml(kw)}">${escapeHtml(kw)}</button>`
+        ).join('');
+
+        let fallbackHtml =
+          `<div class="empty-state">` +
+          `<h3>No exact matches found${rawQuery ? ' for &ldquo;' + escapeHtml(rawQuery) + '&rdquo;' : ''}</h3>` +
+          `<p>Check your spelling, try broader keywords, or reset your active filters.</p>` +
+          `<div class="empty-state-chips">${chipsHtml}<button type="button" class="btn btn-outline btn-sm" id="resetCatalogFiltersBtn">Reset All Filters</button></div>` +
+          `</div>`;
+
+        if (suggestedCourses.length > 0) {
+          fallbackHtml +=
+            '<div class="suggested-courses-header">' +
+            '<h3>Recommended Courses You May Like</h3>' +
+            '<p>Popular top-rated programs picked from our catalog</p>' +
+            '</div>';
+          fallbackHtml += suggestedCourses.map((sc) => buildCardHtml(sc, true)).join('');
+        }
+
+        courseGrid.innerHTML = fallbackHtml;
         return;
       }
 
-      courseGrid.innerHTML = courses.map(function (course) {
-        const priceLabel = parseFloat(course.price) <= 0 ? 'Free' : '$' + parseFloat(course.price).toFixed(2);
-        const avgRating = parseFloat(course.avg_rating) > 0 ? parseFloat(course.avg_rating).toFixed(1) : '4.8';
-        const reviewCount = Math.max(1, parseInt(course.review_count || 0, 10));
-        const monogram = (course.partner_name || 'C').trim().charAt(0).toUpperCase();
-        const isSaved = Boolean(course.wishlisted);
-        const credType = parseFloat(course.price) >= 45 ? 'SPECIALIZATION' : 'PROFESSIONAL CERTIFICATE';
-
-        return `
-          <article class="course-card">
-            <div class="course-thumb-wrap img-skeleton-wrap loaded">
-              <a href="course.php?id=${course.id}" class="course-thumb-link">
-                <img src="${escapeHtml(course.thumbnail)}" alt="${escapeHtml(course.title)}" class="course-thumb lazy-fade-img is-loaded" width="600" height="340" loading="lazy" decoding="async">
-              </a>
-              <span class="course-price-badge">${escapeHtml(priceLabel)}</span>
-              <button type="button" class="wishlist-heart-btn ${isSaved ? 'saved' : ''}" data-course-id="${course.id}" aria-label="Save course">
-                ${isSaved ? '&#9829;' : '&#9825;'}
-              </button>
-            </div>
-            <div class="course-body">
-              <div class="partner-row">
-                <span class="partner-monogram">${escapeHtml(monogram)}</span>
-                <div class="course-partner" style="margin-bottom:0;">${escapeHtml(course.partner_name)}</div>
-              </div>
-              <h3 class="course-title">
-                <a href="course.php?id=${course.id}">${escapeHtml(course.title)}</a>
-              </h3>
-              <p style="font-size:13px;color:var(--text-muted);margin:0 0 8px;">
-                ${escapeHtml(course.category)} &middot; ${escapeHtml(course.level)} &middot; ${escapeHtml(course.duration)}
-              </p>
-              <div class="course-cred-label">${credType}</div>
-              <div class="course-meta">
-                <span class="rating-stars">&#9733; ${escapeHtml(avgRating)} <small style="color:var(--text-muted);font-weight:400;">(${reviewCount})</small></span>
-                <a href="course.php?id=${course.id}" class="btn btn-outline btn-sm">View Program</a>
-              </div>
-            </div>
-          </article>
-        `;
-      }).join('');
+      courseGrid.innerHTML = courses.map((course) => buildCardHtml(course, false)).join('');
     }
+
+    // Delegated handler for Quick Chips & Reset Filters inside empty states
+    courseGrid.addEventListener('click', function (e) {
+      const chip = e.target.closest('.quick-chip');
+      if (chip) {
+        applySearchTerm(chip.dataset.search || '', false, false);
+        return;
+      }
+      if (e.target.closest('#resetCatalogFiltersBtn')) {
+        activeCategory = 'All';
+        activeCategoryRef = 'All';
+        categoryPills.forEach((p) => p.classList.toggle('active', p.dataset.category === 'All'));
+        if (levelFilter) levelFilter.value = 'All';
+        if (priceFilter) priceFilter.value = 'all';
+        if (sortFilter) sortFilter.value = 'relevance';
+        applySearchTerm('', false, false);
+      }
+    });
 
     categoryPills.forEach(function (pill) {
       pill.addEventListener('click', function () {
@@ -444,36 +835,28 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     });
 
-    if (levelFilter) {
-      levelFilter.addEventListener('change', function () {
-        loadCoursesAjax(1);
-      });
-    }
+    [levelFilter, priceFilter, sortFilter].forEach(function (sel) {
+      if (sel) sel.addEventListener('change', () => loadCoursesAjax(1));
+    });
 
     if (catalogSearch) {
       catalogSearch.addEventListener('input', function () {
         clearTimeout(searchDebounce);
         searchDebounce = setTimeout(() => loadCoursesAjax(1), 300);
       });
-    }
-
-    if (headerSearchForm && headerSearchInput && catalogSearch) {
-      headerSearchForm.addEventListener('submit', function (event) {
-        event.preventDefault();
-        catalogSearch.value = headerSearchInput.value;
-        loadCoursesAjax(1);
-        document.getElementById('catalogSection')?.scrollIntoView({ behavior: 'smooth' });
+      catalogSearch.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && (!catalogDropdown || !catalogDropdown.querySelector('.ac-active'))) {
+          e.preventDefault();
+          if (catalogDropdown) catalogDropdown.classList.remove('open');
+          applySearchTerm(catalogSearch.value, false, false);
+        }
       });
     }
 
-    // Popular Search Quick Chips click handler
-    document.querySelectorAll('.quick-chip').forEach(function (chip) {
+    // Popular Search Quick Chips click handler (outside grid)
+    document.querySelectorAll('.quick-searches .quick-chip').forEach(function (chip) {
       chip.addEventListener('click', function () {
-        const term = chip.dataset.search || '';
-        if (catalogSearch) catalogSearch.value = term;
-        if (headerSearchInput) headerSearchInput.value = term;
-        loadCoursesAjax(1);
-        document.getElementById('catalogSection')?.scrollIntoView({ behavior: 'smooth' });
+        applySearchTerm(chip.dataset.search || '', true, false);
       });
     });
   }

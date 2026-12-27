@@ -146,30 +146,37 @@ if ($short_name === 'Dr.' || $short_name === 'Mr.' || $short_name === 'Ms.') {
         </a>
       </div>
 
-      <!-- Center: Balanced Search Bar -->
-      <form action="index.php" method="GET" class="header-search-form <?php echo is_logged_in() ? 'is-auth-search' : ''; ?>" id="headerSearchForm" role="search">
-        <span class="search-leading-icon" aria-hidden="true">
-          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-        </span>
-        <input
-          type="search"
-          name="q"
-          id="headerSearchInput"
-          placeholder="What do you want to learn?"
-          value="<?php echo clean_output($_GET['q'] ?? ''); ?>"
-          aria-label="Search courses"
-          autocomplete="off"
-        >
-        <button type="submit" class="search-btn" aria-label="Search">
-          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-        </button>
-      </form>
+      <!-- Center: Balanced Search Bar with Live Autocomplete Dropdown -->
+      <div class="search-autocomplete-wrap <?php echo is_logged_in() ? 'is-auth-search' : ''; ?>" id="headerSearchWrap">
+        <form action="index.php#catalogSection" method="GET" class="header-search-form" id="headerSearchForm" role="search">
+          <span class="search-leading-icon" aria-hidden="true">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </span>
+          <input
+            type="text"
+            name="q"
+            id="headerSearchInput"
+            placeholder="What do you want to learn?"
+            value="<?php echo clean_output($_GET['q'] ?? ''); ?>"
+            aria-label="Search courses"
+            aria-autocomplete="list"
+            aria-controls="headerSearchDropdown"
+            aria-expanded="false"
+            autocomplete="off"
+          >
+          <button type="button" class="search-clear-btn" id="headerSearchClear" aria-label="Clear search" title="Clear search" style="display:none;">&times;</button>
+          <button type="submit" class="search-btn" aria-label="Search">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </button>
+        </form>
+        <div class="search-dropdown" id="headerSearchDropdown" role="listbox" aria-label="Search suggestions"></div>
+      </div>
 
       <!-- Mobile Navigation Toggle Button -->
       <button type="button" class="nav-toggle" id="navToggle" aria-label="Toggle navigation">

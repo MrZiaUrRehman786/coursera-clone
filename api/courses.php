@@ -2,14 +2,17 @@
 /**
  * ============================================================================
  * api/courses.php
- * Asynchronous JSON Endpoint for Live Course Search, Filter & Delete
+ * Asynchronous JSON Endpoint for Smart Fuzzy Search, Filters, Pagination & Delete
  * ============================================================================
- * GET  ?q=...&category=...&level=... -> Returns matching courses as JSON
- * POST action=delete&course_id=...   -> Deletes an instructor's course via AJAX
+ * GET  ?q=...&category=...&level=...&price_type=...&sort=...&page=...
+ *      -> Returns matching courses (typo-tolerant) + spell correction + fallback
+ * POST action=delete&course_id=...
+ *      -> Deletes an instructor's course via AJAX
  */
 
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/helpers.php';
+require_once __DIR__ . '/../includes/search_engine.php';
 
 start_secure_session(true);
 header('Content-Type: application/json');
@@ -56,56 +59,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // ----------------------------------------------------------------------------
-// HANDLE GET: LIVE SEARCH, FILTER & PAGINATION
+// HANDLE GET: SMART FUZZY SEARCH, FILTERS, SORTING, PAGINATION & FALLBACKS
 // ----------------------------------------------------------------------------
-$q        = trim($_GET['q'] ?? '');
-$category = trim($_GET['category'] ?? 'All');
-$level    = trim($_GET['level'] ?? 'All');
-$page     = max(1, (int) ($_GET['page'] ?? 1));
-$per_page = 6; // Courses per page
+$result = search_courses_smart($pdo, [
+    'q'          => $_GET['q'] ?? '',
+    'category'   => $_GET['category'] ?? 'All',
+    'level'      => $_GET['level'] ?? 'All',
+    'price_type' => $_GET['price_type'] ?? 'all',
+    'sort'       => $_GET['sort'] ?? 'relevance',
+    'page'       => (int) ($_GET['page'] ?? 1),
+    'per_page'   => 6,
+    'exact_only' => !empty($_GET['exact']),
+]);
 
-$where  = ' WHERE 1=1';
-$params = [];
-
-if ($q !== '') {
-    $where   .= ' AND (c.title LIKE ? OR c.partner_name LIKE ? OR c.description LIKE ?)';
-    $like     = '%' . $q . '%';
-    $params[] = $like;
-    $params[] = $like;
-    $params[] = $like;
-}
-
-if ($category !== '' && $category !== 'All') {
-    $where   .= ' AND c.category = ?';
-    $params[] = $category;
-}
-
-if ($level !== '' && $level !== 'All') {
-    $where   .= ' AND c.level = ?';
-    $params[] = $level;
-}
-
-// Total count for pagination metadata
-$count_stmt = $pdo->prepare('SELECT COUNT(*) FROM courses c' . $where);
-$count_stmt->execute($params);
-$total_count = (int) $count_stmt->fetchColumn();
-$total_pages = max(1, (int) ceil($total_count / $per_page));
-$page        = min($page, $total_pages);
-$offset      = ($page - 1) * $per_page;
-
-$sql = 'SELECT c.id, c.title, c.partner_name, c.category, c.level, c.duration, c.price, c.thumbnail,
-               COALESCE(AVG(r.rating), 0) AS avg_rating,
-               COUNT(DISTINCT r.id) AS review_count
-        FROM courses c
-        LEFT JOIN reviews r ON r.course_id = c.id'
-        . $where
-        . ' GROUP BY c.id ORDER BY c.created_at DESC LIMIT ' . (int) $per_page . ' OFFSET ' . (int) $offset;
-
-$stmt = $pdo->prepare($sql);
-$stmt->execute($params);
-$courses = $stmt->fetchAll();
-
-// Ensure every course thumbnail resolves to a real online photograph + check wishlist state
+// Attach wishlist state for the logged-in user
 $wishlisted_ids = [];
 if (is_logged_in()) {
     $w_stmt = $pdo->prepare('SELECT course_id FROM wishlists WHERE user_id = ?');
@@ -113,17 +80,14 @@ if (is_logged_in()) {
     $wishlisted_ids = array_map('intval', $w_stmt->fetchAll(PDO::FETCH_COLUMN));
 }
 
-foreach ($courses as &$item) {
-    $item['thumbnail']  = resolve_course_image($item['thumbnail'] ?? '');
+foreach ($result['courses'] as &$item) {
     $item['wishlisted'] = in_array((int) $item['id'], $wishlisted_ids, true);
 }
 unset($item);
 
-echo json_encode([
-    'success'     => true,
-    'courses'     => $courses,
-    'page'        => $page,
-    'per_page'    => $per_page,
-    'total_count' => $total_count,
-    'total_pages' => $total_pages,
-]);
+foreach ($result['suggested_courses'] as &$s_item) {
+    $s_item['wishlisted'] = in_array((int) $s_item['id'], $wishlisted_ids, true);
+}
+unset($s_item);
+
+echo json_encode(array_merge(['success' => true], $result));

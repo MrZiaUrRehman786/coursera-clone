@@ -18,16 +18,20 @@
 
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/includes/helpers.php';
+require_once __DIR__ . '/includes/search_engine.php';
 
 start_secure_session();
 $pdo = get_db_connection();
 
-// Read initial filter & pagination parameters
-$initial_q        = trim($_GET['q'] ?? '');
-$initial_category = trim($_GET['category'] ?? 'All');
-$initial_level    = trim($_GET['level'] ?? 'All');
-$current_page_num = max(1, (int) ($_GET['page'] ?? 1));
-$per_page         = 6;
+// Read initial filter, sort & pagination parameters
+$initial_q          = trim($_GET['q'] ?? '');
+$initial_category   = trim($_GET['category'] ?? 'All');
+$initial_level      = trim($_GET['level'] ?? 'All');
+$initial_price_type = trim($_GET['price_type'] ?? 'all');
+$initial_sort       = trim($_GET['sort'] ?? 'relevance');
+$initial_exact      = !empty($_GET['exact']);
+$current_page_num   = max(1, (int) ($_GET['page'] ?? 1));
+$per_page           = 6;
 
 // Fetch distinct categories from the database for filter pills
 $cat_stmt   = $pdo->query('SELECT DISTINCT category FROM courses ORDER BY category ASC');
@@ -41,46 +45,23 @@ if (is_logged_in()) {
     $wishlisted_ids = array_map('intval', $w_stmt->fetchAll(PDO::FETCH_COLUMN));
 }
 
-// Build parameterized SQL query for initial server-rendered course list
-$where  = ' WHERE 1=1';
-$params = [];
-
-if ($initial_q !== '') {
-    $where   .= ' AND (c.title LIKE ? OR c.partner_name LIKE ? OR c.description LIKE ?)';
-    $like     = '%' . $initial_q . '%';
-    $params[] = $like;
-    $params[] = $like;
-    $params[] = $like;
-}
-
-if ($initial_category !== '' && $initial_category !== 'All') {
-    $where   .= ' AND c.category = ?';
-    $params[] = $initial_category;
-}
-
-if ($initial_level !== '' && $initial_level !== 'All') {
-    $where   .= ' AND c.level = ?';
-    $params[] = $initial_level;
-}
-
-$count_stmt = $pdo->prepare('SELECT COUNT(*) FROM courses c' . $where);
-$count_stmt->execute($params);
-$total_courses    = (int) $count_stmt->fetchColumn();
-$total_pages      = max(1, (int) ceil($total_courses / $per_page));
-$current_page_num = min($current_page_num, $total_pages);
-$offset           = ($current_page_num - 1) * $per_page;
-
-$sql = 'SELECT c.*,
-               COALESCE(AVG(r.rating), 0) AS avg_rating,
-               COUNT(DISTINCT r.id) AS review_count
-        FROM courses c
-        LEFT JOIN reviews r ON r.course_id = c.id'
-        . $where
-        . ' GROUP BY c.id ORDER BY c.created_at DESC LIMIT ' . (int) $per_page . ' OFFSET ' . (int) $offset;
-
-$stmt = $pdo->prepare($sql);
-$stmt->execute($params);
-$courses = $stmt->fetchAll();
+// Run smart fuzzy search (supports typos, sorting, price filters & no-match fallbacks)
+$search_result      = search_courses_smart($pdo, [
+    'q'          => $initial_q,
+    'category'   => $initial_category,
+    'level'      => $initial_level,
+    'price_type' => $initial_price_type,
+    'sort'       => $initial_sort,
+    'page'       => $current_page_num,
+    'per_page'   => $per_page,
+    'exact_only' => $initial_exact,
+]);
+$courses            = $search_result['courses'];
+$total_courses      = $search_result['total_count'];
+$total_pages        = $search_result['total_pages'];
+$current_page_num   = $search_result['page'];
+$suggested_courses  = $search_result['suggested_courses'];
+$suggested_keywords = $search_result['suggested_keywords'];
 
 // 7 Real Online Photographs for the Hero Slideshow (Stylish Tech/Course Taglines Overlaid Directly on Photo)
 $hero_slides = [
@@ -407,27 +388,63 @@ require_once __DIR__ . '/includes/header.php';
           </p>
         </div>
 
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-          <div class="input-with-icon" style="width:270px;">
-            <span class="input-icon-left" aria-hidden="true">
-              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            </span>
-            <input
-              type="search"
-              id="catalogSearchInput"
-              class="form-control"
-              placeholder="Search courses or partners..."
-              value="<?php echo clean_output($initial_q); ?>"
-              aria-label="Filter courses live"
-            >
+        <div class="catalog-filter-controls">
+          <div class="search-autocomplete-wrap catalog-search-wrap" id="catalogSearchWrap">
+            <div class="input-with-icon has-right-btn">
+              <span class="input-icon-left" aria-hidden="true">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              </span>
+              <input
+                type="text"
+                id="catalogSearchInput"
+                class="form-control"
+                placeholder="Search courses, skills, or typos..."
+                value="<?php echo clean_output($initial_q); ?>"
+                aria-label="Filter courses live"
+                aria-autocomplete="list"
+                aria-controls="catalogSearchDropdown"
+                aria-expanded="false"
+                autocomplete="off"
+              >
+              <button type="button" class="search-clear-btn catalog-clear-btn" id="catalogSearchClear" aria-label="Clear search" title="Clear search" style="<?php echo $initial_q !== '' ? '' : 'display:none;'; ?>">&times;</button>
+            </div>
+            <div class="search-dropdown" id="catalogSearchDropdown" role="listbox" aria-label="Catalog search suggestions"></div>
           </div>
+
           <select id="levelFilter" class="filter-select" aria-label="Filter by difficulty level">
             <option value="All" <?php echo $initial_level === 'All' ? 'selected' : ''; ?>>All Levels</option>
             <option value="Beginner" <?php echo $initial_level === 'Beginner' ? 'selected' : ''; ?>>Beginner</option>
             <option value="Intermediate" <?php echo $initial_level === 'Intermediate' ? 'selected' : ''; ?>>Intermediate</option>
             <option value="Advanced" <?php echo $initial_level === 'Advanced' ? 'selected' : ''; ?>>Advanced</option>
           </select>
+
+          <select id="priceFilter" class="filter-select" aria-label="Filter by price">
+            <option value="all" <?php echo $initial_price_type === 'all' ? 'selected' : ''; ?>>All Prices</option>
+            <option value="free" <?php echo $initial_price_type === 'free' ? 'selected' : ''; ?>>Free Courses</option>
+            <option value="paid" <?php echo $initial_price_type === 'paid' ? 'selected' : ''; ?>>Paid Programs</option>
+          </select>
+
+          <select id="sortFilter" class="filter-select" aria-label="Sort courses">
+            <option value="relevance" <?php echo $initial_sort === 'relevance' ? 'selected' : ''; ?>>Sort: Most Relevant</option>
+            <option value="rating" <?php echo $initial_sort === 'rating' ? 'selected' : ''; ?>>Highest Rated</option>
+            <option value="price_asc" <?php echo $initial_sort === 'price_asc' ? 'selected' : ''; ?>>Price: Low to High</option>
+            <option value="price_desc" <?php echo $initial_sort === 'price_desc' ? 'selected' : ''; ?>>Price: High to Low</option>
+            <option value="newest" <?php echo $initial_sort === 'newest' ? 'selected' : ''; ?>>Newest First</option>
+          </select>
         </div>
+      </div>
+
+      <!-- Dynamic Spell Correction / Fuzzy Match Banner -->
+      <div id="searchSpellBanner" class="search-spell-banner <?php echo $search_result['was_corrected'] ? 'visible' : ''; ?>" aria-live="polite">
+        <?php if ($search_result['was_corrected']): ?>
+          <span>
+            Showing results for <strong>&ldquo;<?php echo clean_output($search_result['corrected_query']); ?>&rdquo;</strong>
+            (auto-corrected from <em>&ldquo;<?php echo clean_output($search_result['original_query']); ?>&rdquo;</em>).
+          </span>
+          <button type="button" class="spell-link-btn" id="searchExactInsteadBtn" data-raw="<?php echo clean_output($search_result['original_query']); ?>">
+            Search exact &ldquo;<?php echo clean_output($search_result['original_query']); ?>&rdquo; instead
+          </button>
+        <?php endif; ?>
       </div>
 
       <!-- Popular Search Quick Chips -->
@@ -471,9 +488,54 @@ require_once __DIR__ . '/includes/header.php';
       >
         <?php if (empty($courses)): ?>
           <div class="empty-state">
-            <h3>No courses found</h3>
-            <p>Try clearing your filters or create a new course in the Instructor Studio.</p>
+            <h3>No exact matches found<?php echo $initial_q !== '' ? ' for &ldquo;' . clean_output($initial_q) . '&rdquo;' : ''; ?></h3>
+            <p>Check your spelling, try broader keywords, or reset your active filters.</p>
+            <div class="empty-state-chips">
+              <?php foreach ($suggested_keywords as $sk): ?>
+                <button type="button" class="quick-chip" data-search="<?php echo clean_output($sk); ?>"><?php echo clean_output($sk); ?></button>
+              <?php endforeach; ?>
+              <button type="button" class="btn btn-outline btn-sm" id="resetCatalogFiltersBtn">Reset All Filters</button>
+            </div>
           </div>
+
+          <?php if (!empty($suggested_courses)): ?>
+            <div class="suggested-courses-header">
+              <h3>Recommended Courses You May Like</h3>
+              <p>Popular top-rated programs picked from our catalog</p>
+            </div>
+            <?php foreach ($suggested_courses as $sc): ?>
+              <?php
+                $sc_photo = resolve_course_image($sc['thumbnail']);
+                $sc_saved = in_array((int) $sc['id'], $wishlisted_ids, true);
+              ?>
+              <article class="course-card suggested-card">
+                <div class="course-thumb-wrap img-skeleton-wrap">
+                  <a href="course.php?id=<?php echo (int) $sc['id']; ?>" class="course-thumb-link">
+                    <img src="<?php echo clean_output($sc_photo); ?>" alt="<?php echo clean_output($sc['title']); ?>" class="course-thumb lazy-fade-img" width="600" height="340" loading="lazy" decoding="async">
+                  </a>
+                  <span class="degree-online-pill">RECOMMENDED</span>
+                  <span class="course-price-badge"><?php echo clean_output(format_price($sc['price'])); ?></span>
+                  <button type="button" class="wishlist-heart-btn <?php echo $sc_saved ? 'saved' : ''; ?>" data-course-id="<?php echo (int) $sc['id']; ?>" aria-label="Save course to wishlist">
+                    <?php echo $sc_saved ? '&#9829;' : '&#9825;'; ?>
+                  </button>
+                </div>
+                <div class="course-body">
+                  <div class="partner-row">
+                    <span class="partner-monogram"><?php echo clean_output(strtoupper(substr(trim($sc['partner_name']), 0, 1))); ?></span>
+                    <div class="course-partner" style="margin-bottom:0;"><?php echo clean_output($sc['partner_name']); ?></div>
+                  </div>
+                  <h3 class="course-title"><a href="course.php?id=<?php echo (int) $sc['id']; ?>"><?php echo clean_output($sc['title']); ?></a></h3>
+                  <p style="font-size:13px;color:var(--text-muted);margin:0 0 8px;">
+                    <?php echo clean_output($sc['category']); ?> &middot; <?php echo clean_output($sc['level']); ?> &middot; <?php echo clean_output($sc['duration']); ?>
+                  </p>
+                  <div class="course-meta">
+                    <span class="rating-stars">&#9733; <?php echo $sc['review_count'] > 0 ? number_format((float) $sc['avg_rating'], 1) : '4.8'; ?></span>
+                    <a href="course.php?id=<?php echo (int) $sc['id']; ?>" class="btn btn-outline btn-sm">View Program</a>
+                  </div>
+                </div>
+              </article>
+            <?php endforeach; ?>
+          <?php endif; ?>
         <?php else: ?>
           <?php foreach ($courses as $course): ?>
             <?php
