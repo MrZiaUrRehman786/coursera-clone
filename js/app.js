@@ -254,15 +254,45 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   // --------------------------------------------------------------------------
-  // 2. MOBILE NAV MENU TOGGLE
+  // 2. MOBILE NAV MENU TOGGLE (Auto-closes after selecting any option)
   // --------------------------------------------------------------------------
   const navToggle = document.getElementById('navToggle');
   const mainNav = document.getElementById('mainNav');
+
+  function closeMainNav() {
+    if (mainNav) mainNav.classList.remove('open');
+  }
+
   if (navToggle && mainNav) {
-    navToggle.addEventListener('click', function () {
+    navToggle.addEventListener('click', function (e) {
+      e.stopPropagation();
       mainNav.classList.toggle('open');
     });
+
+    // Close mobile nav whenever an option/link is clicked
+    mainNav.querySelectorAll('a, button').forEach(function (item) {
+      item.addEventListener('click', function () {
+        closeMainNav();
+        closeSidebar();
+      });
+    });
+
+    // Close mobile nav when clicking outside or pressing Escape
+    document.addEventListener('click', function (e) {
+      if (!mainNav.contains(e.target) && !navToggle.contains(e.target)) {
+        closeMainNav();
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeMainNav();
+    });
   }
+
+  // Always reset sidebar and navigation bar to closed state on page restore (Back/Forward cache)
+  window.addEventListener('pageshow', function () {
+    closeSidebar();
+    closeMainNav();
+  });
 
   // --------------------------------------------------------------------------
   // 3. LIVE SESSION INACTIVITY COUNTDOWN TIMER
@@ -1284,14 +1314,11 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   // --------------------------------------------------------------------------
-  // 10. 7-PHOTO HERO SLIDESHOW CONTROLLER (index.php)
+  // 10. 7-PHOTO HERO SLIDESHOW CONTROLLER (index.php) - Auto 7s, clean view
   // --------------------------------------------------------------------------
   const heroSlideshow = document.getElementById('heroSlideshow');
   if (heroSlideshow) {
     const slides = heroSlideshow.querySelectorAll('.hero-slide');
-    const dots = heroSlideshow.querySelectorAll('.hero-dot');
-    const prevBtn = document.getElementById('heroPrevBtn');
-    const nextBtn = document.getElementById('heroNextBtn');
     let activeIdx = 0;
     let slideTimer = null;
 
@@ -1301,26 +1328,18 @@ document.addEventListener('DOMContentLoaded', function () {
         s.classList.toggle('active', i === activeIdx);
         s.setAttribute('aria-hidden', i === activeIdx ? 'false' : 'true');
       });
-      dots.forEach((d, i) => d.classList.toggle('active', i === activeIdx));
     }
 
     function startAutoSlide() {
       stopAutoSlide();
-      slideTimer = setInterval(() => goToSlide(activeIdx + 1), 5000);
+      if (slides.length > 1) {
+        slideTimer = setInterval(() => goToSlide(activeIdx + 1), 7000);
+      }
     }
 
     function stopAutoSlide() {
       if (slideTimer) clearInterval(slideTimer);
     }
-
-    if (prevBtn) prevBtn.addEventListener('click', () => { goToSlide(activeIdx - 1); startAutoSlide(); });
-    if (nextBtn) nextBtn.addEventListener('click', () => { goToSlide(activeIdx + 1); startAutoSlide(); });
-    dots.forEach((dot) => {
-      dot.addEventListener('click', () => {
-        goToSlide(parseInt(dot.dataset.slideTo || '0', 10));
-        startAutoSlide();
-      });
-    });
 
     heroSlideshow.addEventListener('mouseenter', stopAutoSlide);
     heroSlideshow.addEventListener('mouseleave', startAutoSlide);

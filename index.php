@@ -279,22 +279,6 @@ require_once __DIR__ . '/includes/header.php';
         </div>
       <?php endforeach; ?>
     </div>
-
-    <!-- Previous / Next Carousel Arrows -->
-    <button type="button" class="hero-nav-btn hero-prev" id="heroPrevBtn" aria-label="Previous slide">&#10094;</button>
-    <button type="button" class="hero-nav-btn hero-next" id="heroNextBtn" aria-label="Next slide">&#10095;</button>
-
-    <!-- 7 Interactive Slide Indicator Bars -->
-    <div class="hero-dots" id="heroDots" role="tablist" aria-label="Slideshow navigation">
-      <?php foreach ($hero_slides as $idx => $slide): ?>
-        <button
-          type="button"
-          class="hero-dot <?php echo $idx === 0 ? 'active' : ''; ?>"
-          data-slide-to="<?php echo $idx; ?>"
-          aria-label="Go to slide <?php echo $idx + 1; ?>"
-        ></button>
-      <?php endforeach; ?>
-    </div>
   </section>
 
   <!-- ========================================================================
