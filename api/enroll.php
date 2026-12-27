@@ -4,11 +4,8 @@
  * api/enroll.php
  * Asynchronous JSON Endpoint for Course Enrollments & Auto Video Progress
  * ============================================================================
- * POST actions (CSRF protected):
- *   - enroll:        Enrolls the logged-in user into a course
- *   - unenroll:      Removes the user's enrollment from a course
- *   - toggle_lesson: Toggles a lesson complete/incomplete and recalculates %
- *   - mark_complete: Auto-marks a lesson complete when video playback finishes
+ * Enforces payment gateway check on paid courses unless the user has either
+ * completed a course purchase or holds an active Coursera Plus subscription.
  */
 
 require_once __DIR__ . '/../config/db.php';
@@ -46,8 +43,35 @@ if ($course_id <= 0) {
     exit;
 }
 
-// 1. ENROLL IN COURSE
+// 1. ENROLL IN COURSE (Verifies free price, active Coursera Plus, or prior purchase)
 if ($action === 'enroll') {
+    $c_stmt = $pdo->prepare('SELECT id, price FROM courses WHERE id = ? LIMIT 1');
+    $c_stmt->execute([$course_id]);
+    $course = $c_stmt->fetch();
+
+    if (!$course) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'error' => 'Course not found.']);
+        exit;
+    }
+
+    if ((float) $course['price'] > 0) {
+        $active_sub = get_active_subscription($pdo, $user_id);
+        $paid_stmt  = $pdo->prepare("SELECT id FROM payments WHERE user_id = ? AND course_id = ? AND status = 'succeeded' LIMIT 1");
+        $paid_stmt->execute([$user_id, $course_id]);
+        $has_paid   = (bool) $paid_stmt->fetch();
+
+        if (!$active_sub && !$has_paid) {
+            echo json_encode([
+                'success'          => false,
+                'requires_payment' => true,
+                'checkout_url'     => 'checkout.php?course_id=' . $course_id,
+                'error'            => 'Redirecting to secure checkout...',
+            ]);
+            exit;
+        }
+    }
+
     $stmt = $pdo->prepare(
         'INSERT IGNORE INTO enrollments (user_id, course_id, progress_percent, completed_lessons)
          VALUES (?, ?, 0, "")'
@@ -76,7 +100,6 @@ if ($action === 'toggle_lesson' || $action === 'mark_complete') {
         exit;
     }
 
-    // Fetch current enrollment record
     $enr = $pdo->prepare('SELECT id, completed_lessons FROM enrollments WHERE user_id = ? AND course_id = ? LIMIT 1');
     $enr->execute([$user_id, $course_id]);
     $enrollment = $enr->fetch();
@@ -87,16 +110,13 @@ if ($action === 'toggle_lesson' || $action === 'mark_complete') {
         exit;
     }
 
-    // Parse comma-separated completed lesson IDs
     $completed = array_filter(array_map('intval', explode(',', (string) $enrollment['completed_lessons'])));
 
     if ($action === 'mark_complete') {
-        // Idempotent: add lesson ID if not already marked complete
         if (!in_array($lesson_id, $completed, true)) {
             $completed[] = $lesson_id;
         }
     } else {
-        // Toggle: remove if present, add if absent
         if (in_array($lesson_id, $completed, true)) {
             $completed = array_values(array_diff($completed, [$lesson_id]));
         } else {
@@ -104,7 +124,6 @@ if ($action === 'toggle_lesson' || $action === 'mark_complete') {
         }
     }
 
-    // Count total lessons in this course to calculate progress percentage
     $total_stmt = $pdo->prepare('SELECT COUNT(*) FROM lessons WHERE course_id = ?');
     $total_stmt->execute([$course_id]);
     $total_lessons = max(1, (int) $total_stmt->fetchColumn());

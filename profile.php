@@ -114,7 +114,7 @@ require_once __DIR__ . '/includes/header.php';
           <div class="avatar-upload-wrap">
             <img
               id="profileAvatarPreview"
-              src="<?php echo clean_output($user['avatar'] ?: 'assets/images/default-avatar.svg'); ?>"
+              src="<?php echo clean_output(resolve_avatar_image($user['avatar'] ?? '')); ?>"
               alt="Profile Picture"
               class="profile-avatar-lg"
             >

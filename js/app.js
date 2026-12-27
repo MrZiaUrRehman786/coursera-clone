@@ -53,12 +53,24 @@ function showToast(message, type = 'info') {
  * @return {Promise<Response>}
  */
 async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+  const topBar = document.getElementById('topLoadingBar');
+  if (topBar) {
+    topBar.classList.add('active');
+    topBar.style.width = '65%';
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...options, signal: controller.signal });
   } finally {
     clearTimeout(timer);
+    if (topBar) {
+      topBar.style.width = '100%';
+      setTimeout(() => {
+        topBar.classList.remove('active');
+        topBar.style.width = '0%';
+      }, 220);
+    }
   }
 }
 
@@ -384,16 +396,23 @@ document.addEventListener('DOMContentLoaded', function () {
 
       courseGrid.innerHTML = courses.map(function (course) {
         const priceLabel = parseFloat(course.price) <= 0 ? 'Free' : '$' + parseFloat(course.price).toFixed(2);
-        const avgRating = course.avg_rating ? parseFloat(course.avg_rating).toFixed(1) : 'New';
-        const reviewCount = parseInt(course.review_count || 0, 10);
+        const avgRating = parseFloat(course.avg_rating) > 0 ? parseFloat(course.avg_rating).toFixed(1) : '4.8';
+        const reviewCount = Math.max(1, parseInt(course.review_count || 0, 10));
         const monogram = (course.partner_name || 'C').trim().charAt(0).toUpperCase();
+        const isSaved = Boolean(course.wishlisted);
+        const credType = parseFloat(course.price) >= 45 ? 'SPECIALIZATION' : 'PROFESSIONAL CERTIFICATE';
 
         return `
           <article class="course-card">
-            <a href="course.php?id=${course.id}" class="course-thumb-wrap">
-              <img src="${escapeHtml(course.thumbnail)}?v=2" alt="${escapeHtml(course.title)}" class="course-thumb" width="600" height="340" loading="lazy" decoding="async">
+            <div class="course-thumb-wrap img-skeleton-wrap loaded">
+              <a href="course.php?id=${course.id}" class="course-thumb-link">
+                <img src="${escapeHtml(course.thumbnail)}" alt="${escapeHtml(course.title)}" class="course-thumb lazy-fade-img is-loaded" width="600" height="340" loading="lazy" decoding="async">
+              </a>
               <span class="course-price-badge">${escapeHtml(priceLabel)}</span>
-            </a>
+              <button type="button" class="wishlist-heart-btn ${isSaved ? 'saved' : ''}" data-course-id="${course.id}" aria-label="Save course">
+                ${isSaved ? '&#9829;' : '&#9825;'}
+              </button>
+            </div>
             <div class="course-body">
               <div class="partner-row">
                 <span class="partner-monogram">${escapeHtml(monogram)}</span>
@@ -402,12 +421,13 @@ document.addEventListener('DOMContentLoaded', function () {
               <h3 class="course-title">
                 <a href="course.php?id=${course.id}">${escapeHtml(course.title)}</a>
               </h3>
-              <p style="font-size:13px;color:var(--text-muted);margin:0 0 12px;">
+              <p style="font-size:13px;color:var(--text-muted);margin:0 0 8px;">
                 ${escapeHtml(course.category)} &middot; ${escapeHtml(course.level)} &middot; ${escapeHtml(course.duration)}
               </p>
+              <div class="course-cred-label">${credType}</div>
               <div class="course-meta">
                 <span class="rating-stars">&#9733; ${escapeHtml(avgRating)} <small style="color:var(--text-muted);font-weight:400;">(${reviewCount})</small></span>
-                <a href="course.php?id=${course.id}" class="btn btn-outline btn-sm">View Course</a>
+                <a href="course.php?id=${course.id}" class="btn btn-outline btn-sm">View Program</a>
               </div>
             </div>
           </article>
@@ -477,6 +497,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const data = await res.json();
 
         if (!data.success) {
+          if (data.requires_payment && data.checkout_url) {
+            window.location.href = data.checkout_url;
+            return;
+          }
           if (data.timeout || res.status === 401) {
             window.location.href = 'login.php?auth_required=1';
             return;
@@ -813,4 +837,499 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     });
   });
+
+  // --------------------------------------------------------------------------
+  // 9. IMAGE SKELETON FADE-IN & VIDEO PLAYER SKELETON LOADER
+  // --------------------------------------------------------------------------
+  document.querySelectorAll('.lazy-fade-img').forEach(function (img) {
+    function markLoaded() {
+      img.classList.add('is-loaded');
+      img.closest('.img-skeleton-wrap')?.classList.add('loaded');
+    }
+    if (img.complete && img.naturalWidth > 0) {
+      markLoaded();
+    } else {
+      img.addEventListener('load', markLoaded);
+      img.addEventListener('error', markLoaded);
+    }
+  });
+
+  const videoSkeleton = document.getElementById('videoSkeletonLoader');
+  const speedSelect = document.getElementById('videoSpeedSelect');
+  const autoNextToggle = document.getElementById('autoNextToggle');
+
+  if (mainVideo && videoSkeleton) {
+    const hideVideoSkeleton = () => videoSkeleton.classList.add('hidden');
+    if (mainVideo.readyState >= 1) {
+      setTimeout(hideVideoSkeleton, 220);
+    }
+    mainVideo.addEventListener('loadedmetadata', hideVideoSkeleton);
+    mainVideo.addEventListener('loadeddata', hideVideoSkeleton);
+    mainVideo.addEventListener('canplay', hideVideoSkeleton);
+    mainVideo.addEventListener('error', hideVideoSkeleton);
+    // Safety fallback so skeleton never blocks controls longer than 2s
+    setTimeout(hideVideoSkeleton, 2000);
+
+    // Show video skeleton briefly when switching lessons
+    lessonItems.forEach(function (item) {
+      item.addEventListener('click', function (ev) {
+        if (ev.target.classList.contains('lesson-check')) return;
+        videoSkeleton.classList.remove('hidden');
+        setTimeout(hideVideoSkeleton, 950);
+      });
+    });
+
+    if (speedSelect) {
+      speedSelect.addEventListener('change', function () {
+        mainVideo.playbackRate = parseFloat(speedSelect.value) || 1;
+        showToast('Playback speed set to ' + speedSelect.value + 'x', 'info');
+      });
+    }
+
+    mainVideo.addEventListener('ended', function () {
+      if (autoNextToggle && autoNextToggle.checked) {
+        const activeRow = document.querySelector('.lesson-item.active');
+        const nextRow = activeRow ? activeRow.nextElementSibling : null;
+        if (nextRow && nextRow.classList.contains('lesson-item')) {
+          setTimeout(() => {
+            nextRow.click();
+            mainVideo.play().catch(() => {});
+          }, 800);
+        }
+      }
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // 10. 7-PHOTO HERO SLIDESHOW CONTROLLER (index.php)
+  // --------------------------------------------------------------------------
+  const heroSlideshow = document.getElementById('heroSlideshow');
+  if (heroSlideshow) {
+    const slides = heroSlideshow.querySelectorAll('.hero-slide');
+    const dots = heroSlideshow.querySelectorAll('.hero-dot');
+    const prevBtn = document.getElementById('heroPrevBtn');
+    const nextBtn = document.getElementById('heroNextBtn');
+    let activeIdx = 0;
+    let slideTimer = null;
+
+    function goToSlide(index) {
+      activeIdx = (index + slides.length) % slides.length;
+      slides.forEach((s, i) => {
+        s.classList.toggle('active', i === activeIdx);
+        s.setAttribute('aria-hidden', i === activeIdx ? 'false' : 'true');
+      });
+      dots.forEach((d, i) => d.classList.toggle('active', i === activeIdx));
+    }
+
+    function startAutoSlide() {
+      stopAutoSlide();
+      slideTimer = setInterval(() => goToSlide(activeIdx + 1), 5000);
+    }
+
+    function stopAutoSlide() {
+      if (slideTimer) clearInterval(slideTimer);
+    }
+
+    if (prevBtn) prevBtn.addEventListener('click', () => { goToSlide(activeIdx - 1); startAutoSlide(); });
+    if (nextBtn) nextBtn.addEventListener('click', () => { goToSlide(activeIdx + 1); startAutoSlide(); });
+    dots.forEach((dot) => {
+      dot.addEventListener('click', () => {
+        goToSlide(parseInt(dot.dataset.slideTo || '0', 10));
+        startAutoSlide();
+      });
+    });
+
+    heroSlideshow.addEventListener('mouseenter', stopAutoSlide);
+    heroSlideshow.addEventListener('mouseleave', startAutoSlide);
+    startAutoSlide();
+  }
+
+  // --------------------------------------------------------------------------
+  // 11. MONTHLY / ANNUAL COURSERA PLUS BILLING TOGGLE (index.php & pricing.php)
+  // --------------------------------------------------------------------------
+  const billingToggle = document.getElementById('homeBillingToggle');
+  if (billingToggle) {
+    const tabs = billingToggle.querySelectorAll('.billing-tab');
+    const titleEl = document.getElementById('plusCardTitle');
+    const priceEl = document.getElementById('plusCardPrice');
+    const cycleEl = document.getElementById('plusCardCycle');
+    const subEl = document.getElementById('plusCardSubnote');
+    const ctaEl = document.getElementById('plusCardCta');
+
+    tabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        tabs.forEach((t) => t.classList.remove('active'));
+        tab.classList.add('active');
+        const isAnnual = tab.dataset.cycle === 'annual';
+
+        if (titleEl) titleEl.textContent = isAnnual ? 'Coursera Plus Annual' : 'Coursera Plus Monthly';
+        if (priceEl) priceEl.textContent = isAnnual ? '$399' : '$59';
+        if (cycleEl) cycleEl.textContent = isAnnual ? '/ year ($33.25/mo)' : '/ month';
+        if (subEl) subEl.textContent = isAnnual ? 'Save $309/year · 14-day money-back guarantee' : 'Cancel anytime · Instant unlimited catalog unlock';
+        if (ctaEl) ctaEl.setAttribute('href', isAnnual ? 'checkout.php?plan=plus_annual' : 'checkout.php?plan=plus_monthly');
+      });
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // 12. AJAX COURSE WISHLIST / BOOKMARK HEART TOGGLE
+  // --------------------------------------------------------------------------
+  document.addEventListener('click', async function (event) {
+    const heartBtn = event.target.closest('.wishlist-heart-btn, .wishlist-toggle-inline');
+    if (!heartBtn) return;
+
+    event.preventDefault();
+    const courseId = heartBtn.dataset.courseId;
+
+    try {
+      const formData = new FormData();
+      formData.append('csrf_token', getCsrfToken());
+      formData.append('course_id', courseId);
+
+      const res = await fetchWithTimeout('api/wishlist.php', { method: 'POST', body: formData }, 8000);
+      const data = await res.json();
+
+      if (!data.success) {
+        if (data.auth_required || res.status === 401) {
+          window.location.href = 'login.php?auth_required=1';
+          return;
+        }
+        showToast(data.error || 'Could not update wishlist.', 'error');
+        return;
+      }
+
+      heartBtn.classList.toggle('saved', data.saved);
+      if (heartBtn.classList.contains('wishlist-toggle-inline')) {
+        heartBtn.innerHTML = data.saved ? '&#9829; Saved' : '&#9825; Save Course';
+      } else {
+        heartBtn.innerHTML = data.saved ? '&#9829;' : '&#9825;';
+      }
+      showToast(data.message, 'success');
+    } catch (err) {
+      showToast('Network error updating wishlist.', 'error');
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 13. TIMESTAMPED LECTURE NOTES AJAX CRUD & VIDEO SEEK (course.php)
+  // --------------------------------------------------------------------------
+  const noteForm = document.getElementById('lectureNoteForm');
+  const notesList = document.getElementById('lectureNotesList');
+
+  if (noteForm && notesList) {
+    noteForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const input = document.getElementById('lectureNoteInput');
+      const text = input.value.trim();
+      if (text.length < 2) return;
+
+      const courseId = noteForm.dataset.courseId;
+      const lessonId = mainVideo ? (mainVideo.dataset.lessonId || '0') : '0';
+      const ts = mainVideo ? Math.floor(mainVideo.currentTime || 0) : 0;
+
+      const formData = new FormData();
+      formData.append('csrf_token', getCsrfToken());
+      formData.append('action', 'create');
+      formData.append('course_id', courseId);
+      formData.append('lesson_id', lessonId);
+      formData.append('video_timestamp', String(ts));
+      formData.append('note_text', text);
+
+      try {
+        const res = await fetchWithTimeout('api/notes.php', { method: 'POST', body: formData }, 8000);
+        const data = await res.json();
+        if (!data.success) {
+          showToast(data.error || 'Could not save note.', 'error');
+          return;
+        }
+
+        document.getElementById('emptyNotesMsg')?.remove();
+        const row = document.createElement('div');
+        row.className = 'note-item';
+        row.dataset.noteId = data.note_id;
+        row.innerHTML =
+          `<button type="button" class="note-time-pill" data-seek="${data.timestamp}">&#9654; ${escapeHtml(data.formatted_time)}</button>` +
+          `<div class="note-content">${escapeHtml(data.note_text)}</div>` +
+          `<button type="button" class="note-del-btn" data-note-id="${data.note_id}" aria-label="Delete note">&times;</button>`;
+        notesList.prepend(row);
+        input.value = '';
+        showToast(data.message, 'success');
+      } catch (err) {
+        showToast('Network error saving note.', 'error');
+      }
+    });
+
+    notesList.addEventListener('click', async function (event) {
+      const seekBtn = event.target.closest('.note-time-pill');
+      const delBtn = event.target.closest('.note-del-btn');
+
+      if (seekBtn && mainVideo) {
+        mainVideo.currentTime = parseInt(seekBtn.dataset.seek || '0', 10);
+        mainVideo.play().catch(() => {});
+        mainVideo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+
+      if (delBtn) {
+        const noteId = delBtn.dataset.noteId;
+        const formData = new FormData();
+        formData.append('csrf_token', getCsrfToken());
+        formData.append('action', 'delete');
+        formData.append('note_id', noteId);
+
+        const res = await fetchWithTimeout('api/notes.php', { method: 'POST', body: formData }, 8000);
+        const data = await res.json();
+        if (data.success) {
+          delBtn.closest('.note-item')?.remove();
+          showToast('Note removed.', 'info');
+        }
+      }
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // 14. CUSTOM PAYMENT GATEWAY, VIRTUAL CARD, COUPONS & SUB CANCEL (checkout.php)
+  // --------------------------------------------------------------------------
+  const gatewayForm = document.getElementById('paymentGatewayForm');
+  if (gatewayForm) {
+    const methodInput = document.getElementById('selected_gateway_method');
+    const methodTabs = document.querySelectorAll('.gateway-tab');
+    const cardNumIn = document.getElementById('card_number');
+    const cardHolderIn = document.getElementById('card_holder');
+    const cardExpIn = document.getElementById('card_expiry');
+    const cardCvvIn = document.getElementById('card_cvv');
+
+    // Switch Payment Gateway Method Tabs
+    methodTabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        methodTabs.forEach((t) => t.classList.remove('active'));
+        tab.classList.add('active');
+        const method = tab.dataset.method;
+        methodInput.value = method;
+
+        ['card', 'paypal', 'mobile_wallet'].forEach(function (m) {
+          const panel = document.getElementById('panel_' + m);
+          if (panel) panel.style.display = (m === method) ? 'block' : 'none';
+        });
+      });
+    });
+
+    // Live Virtual Credit Card Formatting & Network Brand Detection
+    if (cardNumIn) {
+      cardNumIn.addEventListener('input', function () {
+        const digits = cardNumIn.value.replace(/\D/g, '').slice(0, 16);
+        const grouped = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+        cardNumIn.value = grouped;
+
+        const vNum = document.getElementById('vcardNumber');
+        const vBrand = document.getElementById('vcardBrand');
+        if (vNum) vNum.textContent = grouped || '•••• •••• •••• 4242';
+        if (vBrand) {
+          if (digits.startsWith('4')) vBrand.textContent = 'VISA';
+          else if (/^5[1-5]/.test(digits)) vBrand.textContent = 'MASTERCARD';
+          else if (/^3[47]/.test(digits)) vBrand.textContent = 'AMEX';
+          else vBrand.textContent = 'CARD';
+        }
+      });
+    }
+
+    if (cardHolderIn) {
+      cardHolderIn.addEventListener('input', function () {
+        const vHolder = document.getElementById('vcardHolder');
+        if (vHolder) vHolder.textContent = (cardHolderIn.value.trim() || 'LEARNER NAME').toUpperCase();
+      });
+    }
+
+    if (cardExpIn) {
+      cardExpIn.addEventListener('input', function () {
+        let digits = cardExpIn.value.replace(/\D/g, '').slice(0, 4);
+        if (digits.length >= 3) {
+          digits = digits.slice(0, 2) + '/' + digits.slice(2);
+        }
+        cardExpIn.value = digits;
+        const vExp = document.getElementById('vcardExpiry');
+        if (vExp) vExp.textContent = digits || '12/29';
+      });
+    }
+
+    // Live AJAX Promo / Coupon Code Validation
+    const applyCouponBtn = document.getElementById('applyCouponBtn');
+    const couponInput = document.getElementById('couponInput');
+    const couponFeedback = document.getElementById('couponFeedback');
+    const appliedCouponHidden = document.getElementById('applied_coupon_code');
+
+    if (applyCouponBtn && couponInput) {
+      applyCouponBtn.addEventListener('click', async function () {
+        const code = couponInput.value.trim();
+        if (!code) return;
+
+        const formData = new FormData();
+        formData.append('csrf_token', getCsrfToken());
+        formData.append('action', 'apply_coupon');
+        formData.append('coupon_code', code);
+        formData.append('subtotal', gatewayForm.dataset.subtotal);
+
+        try {
+          const res = await fetchWithTimeout('api/payment.php', { method: 'POST', body: formData }, 8000);
+          const data = await res.json();
+
+          if (!data.success) {
+            appliedCouponHidden.value = '';
+            document.getElementById('discountRow').style.display = 'none';
+            document.getElementById('finalTotalText').textContent = '$' + parseFloat(gatewayForm.dataset.subtotal).toFixed(2);
+            document.getElementById('payBtnAmountText').textContent = parseFloat(gatewayForm.dataset.subtotal).toFixed(2);
+            if (couponFeedback) {
+              couponFeedback.style.color = 'var(--danger)';
+              couponFeedback.textContent = data.label || 'Invalid promo code.';
+            }
+            return;
+          }
+
+          appliedCouponHidden.value = data.code;
+          document.getElementById('discountRow').style.display = 'flex';
+          document.getElementById('discountLabel').textContent = data.label;
+          document.getElementById('discountAmount').textContent = '-$' + data.discount;
+          document.getElementById('finalTotalText').textContent = '$' + data.final;
+          document.getElementById('payBtnAmountText').textContent = data.final;
+
+          if (couponFeedback) {
+            couponFeedback.style.color = 'var(--success)';
+            couponFeedback.textContent = '✓ ' + data.label + ' applied!';
+          }
+          showToast(data.label + ' applied!', 'success');
+        } catch (err) {
+          showToast('Could not verify promo code.', 'error');
+        }
+      });
+    }
+
+    // Submit Payment Gateway Form with Client RegExp Validation & Animated Gateway Modal
+    gatewayForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const rx = window.COURSERA_REGEX || {};
+      const method = methodInput.value;
+      let valid = true;
+
+      if (method === 'card') {
+        const rawDigits = cardNumIn.value.replace(/\D/g, '');
+        if (!rx.fullName.test(cardHolderIn.value.trim())) {
+          window.setFieldError(cardHolderIn, 'Enter the cardholder full name.');
+          valid = false;
+        } else window.clearFieldError(cardHolderIn);
+
+        if (!rx.cardNumber.test(rawDigits)) {
+          window.setFieldError(cardNumIn, 'Enter a valid 15 or 16-digit card number.');
+          valid = false;
+        } else window.clearFieldError(cardNumIn);
+
+        if (!rx.cardExpiry.test(cardExpIn.value.trim())) {
+          window.setFieldError(cardExpIn, 'Use valid MM/YY format (e.g., 08/29).');
+          valid = false;
+        } else window.clearFieldError(cardExpIn);
+
+        if (!rx.cardCvv.test(cardCvvIn.value.trim())) {
+          window.setFieldError(cardCvvIn, 'Enter 3 or 4-digit CVV.');
+          valid = false;
+        } else window.clearFieldError(cardCvvIn);
+      } else if (method === 'paypal') {
+        const ppIn = document.getElementById('paypal_email');
+        if (!rx.email.test(ppIn.value.trim())) {
+          window.setFieldError(ppIn, 'Enter a valid PayPal email address.');
+          valid = false;
+        } else window.clearFieldError(ppIn);
+      } else if (method === 'mobile_wallet') {
+        const phIn = document.getElementById('wallet_phone');
+        const pinIn = document.getElementById('wallet_mpin');
+        if (!rx.walletPhone.test(phIn.value.trim())) {
+          window.setFieldError(phIn, 'Enter 11-digit number starting with 03.');
+          valid = false;
+        } else window.clearFieldError(phIn);
+
+        if (!rx.walletMpin.test(pinIn.value.trim())) {
+          window.setFieldError(pinIn, 'Enter 4-digit wallet MPIN.');
+          valid = false;
+        } else window.clearFieldError(pinIn);
+      }
+
+      if (!valid) return;
+
+      // Launch Animated 3-Stage Payment Gateway Processing Modal
+      const modal = document.getElementById('gatewayProcessingModal');
+      const stageTitle = document.getElementById('gatewayStageTitle');
+      const stageSub = document.getElementById('gatewayStageSub');
+      const submitBtn = document.getElementById('payNowSubmitBtn');
+      submitBtn.disabled = true;
+      if (modal) modal.style.display = 'flex';
+
+      setTimeout(() => {
+        if (stageTitle) stageTitle.textContent = 'Authorizing Payment Method...';
+        if (stageSub) stageSub.textContent = 'Verifying issuer security token & anti-fraud checks.';
+      }, 650);
+
+      const formData = new FormData();
+      formData.append('csrf_token', getCsrfToken());
+      formData.append('action', 'process_payment');
+      formData.append('payment_type', gatewayForm.dataset.paymentType);
+      formData.append('course_id', gatewayForm.dataset.courseId);
+      formData.append('plan_code', gatewayForm.dataset.planCode);
+      formData.append('gateway_method', method);
+      formData.append('coupon_code', appliedCouponHidden.value);
+
+      if (method === 'card') {
+        formData.append('card_holder', cardHolderIn.value.trim());
+        formData.append('card_number', cardNumIn.value);
+        formData.append('card_expiry', cardExpIn.value.trim());
+        formData.append('card_cvv', cardCvvIn.value.trim());
+      } else if (method === 'paypal') {
+        formData.append('paypal_email', document.getElementById('paypal_email').value.trim());
+      } else {
+        formData.append('wallet_phone', document.getElementById('wallet_phone').value.trim());
+        formData.append('wallet_mpin', document.getElementById('wallet_mpin').value.trim());
+      }
+
+      try {
+        const [res] = await Promise.all([
+          fetchWithTimeout('api/payment.php', { method: 'POST', body: formData }, 10000),
+          new Promise((r) => setTimeout(r, 1350))
+        ]);
+        const data = await res.json();
+
+        if (!data.success) {
+          if (modal) modal.style.display = 'none';
+          submitBtn.disabled = false;
+          showToast(data.error || 'Payment declined.', 'error');
+          return;
+        }
+
+        if (stageTitle) stageTitle.textContent = 'Payment Approved!';
+        if (stageSub) stageSub.textContent = 'Issuing verified receipt ' + data.transaction_ref + '...';
+
+        setTimeout(() => {
+          window.location.href = data.redirect_url;
+        }, 650);
+      } catch (err) {
+        if (modal) modal.style.display = 'none';
+        submitBtn.disabled = false;
+        showToast('Gateway connection interrupted. No charge was made.', 'error');
+      }
+    });
+  }
+
+  // Cancel active subscription button (my_learning.php)
+  const cancelSubBtn = document.getElementById('cancelSubBtn');
+  if (cancelSubBtn) {
+    cancelSubBtn.addEventListener('click', async function () {
+      if (!confirm('Cancel auto-renewal on your Coursera Plus subscription?')) return;
+      const formData = new FormData();
+      formData.append('csrf_token', getCsrfToken());
+      formData.append('action', 'cancel_subscription');
+      formData.append('subscription_id', cancelSubBtn.dataset.subscriptionId);
+
+      const res = await fetchWithTimeout('api/payment.php', { method: 'POST', body: formData }, 8000);
+      const data = await res.json();
+      if (data.success) {
+        showToast(data.message, 'info');
+        setTimeout(() => window.location.reload(), 600);
+      }
+    });
+  }
 });

@@ -374,3 +374,160 @@ function get_session_remaining_seconds(): int
     $elapsed = time() - ($_SESSION['last_activity'] ?? time());
     return max(0, SESSION_TIMEOUT - $elapsed);
 }
+
+/**
+ * Ensures any legacy .svg course thumbnail path resolves to a real online photograph.
+ * Uploaded user images (uploads/thumbnails/...) or full https:// URLs pass through intact.
+ *
+ * @param string|null $thumbnail Stored thumbnail path or URL
+ * @return string Valid online photograph or uploaded image path
+ */
+function resolve_course_image(?string $thumbnail): string
+{
+    $thumb = trim((string) $thumbnail);
+    $fallbacks = [
+        'assets/images/course-web.svg'      => 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=800&q=80',
+        'assets/images/course-data.svg'     => 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80',
+        'assets/images/course-ai.svg'       => 'https://images.unsplash.com/photo-1620712943543-bcc4688e7485?auto=format&fit=crop&w=800&q=80',
+        'assets/images/course-cyber.svg'    => 'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=800&q=80',
+        'assets/images/course-php.svg'      => 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=800&q=80',
+        'assets/images/course-business.svg' => 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80',
+    ];
+    if ($thumb === '' || isset($fallbacks[$thumb]) || substr($thumb, -4) === '.svg') {
+        return $fallbacks[$thumb] ?? 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=800&q=80';
+    }
+    return $thumb;
+}
+
+/**
+ * Ensures any legacy .svg avatar resolves to a real online portrait photograph.
+ *
+ * @param string|null $avatar Stored avatar path or URL
+ * @return string Valid online portrait URL or uploaded avatar path
+ */
+function resolve_avatar_image(?string $avatar): string
+{
+    $av = trim((string) $avatar);
+    if ($av === '' || $av === 'assets/images/default-avatar.svg' || substr($av, -4) === '.svg') {
+        return 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80';
+    }
+    return $av;
+}
+
+/**
+ * Returns the catalog of Coursera Subscription Plans available in the payment gateway.
+ *
+ * @return array Associative array keyed by plan_code
+ */
+function get_subscription_plans(): array
+{
+    return [
+        'plus_monthly' => [
+            'code'          => 'plus_monthly',
+            'name'          => 'Coursera Plus Monthly',
+            'badge'         => 'Most Flexible',
+            'price'         => 59.00,
+            'billing_cycle' => 'per month',
+            'duration_days' => 30,
+            'description'   => 'Unlimited access to 7,000+ world-class courses, hands-on projects, and job-ready certificate programs.',
+            'features'      => [
+                'Unlimited access to all paid courses & specializations',
+                'Earn unlimited verified completion certificates',
+                '1,000+ guided hands-on career projects',
+                'Cancel anytime with zero penalty',
+            ],
+        ],
+        'plus_annual' => [
+            'code'          => 'plus_annual',
+            'name'          => 'Coursera Plus Annual',
+            'badge'         => 'Best Value — Save $309',
+            'price'         => 399.00,
+            'billing_cycle' => 'per year ($33.25/mo)',
+            'duration_days' => 365,
+            'description'   => 'Maximum flexibility and savings for long-term career switchers and lifelong learners.',
+            'features'      => [
+                'Everything in Coursera Plus Monthly included',
+                'Save $309 compared to monthly billing',
+                '14-day money-back satisfaction guarantee',
+                'Priority access to new AI & Cloud specializations',
+            ],
+        ],
+        'teams_annual' => [
+            'code'          => 'teams_annual',
+            'name'          => 'Coursera for Teams',
+            'badge'         => 'For Organizations',
+            'price'         => 319.00,
+            'billing_cycle' => 'per user / year',
+            'duration_days' => 365,
+            'description'   => 'Upskill teams of 5 to 125 employees with analytics dashboards and curated Academies.',
+            'features'      => [
+                'Unlimited access to business, tech & data academies',
+                'Team skill benchmarking & progress analytics',
+                'Verified employer-ready credentials for staff',
+                'Dedicated billing receipts & invoice management',
+            ],
+        ],
+    ];
+}
+
+/**
+ * Checks if a user currently holds an active, non-expired Coursera Plus / Teams subscription.
+ *
+ * @param PDO $pdo     Active PDO connection
+ * @param int $user_id User ID
+ * @return array|null Active subscription row or null
+ */
+function get_active_subscription(PDO $pdo, int $user_id): ?array
+{
+    if ($user_id <= 0) {
+        return null;
+    }
+    $stmt = $pdo->prepare(
+        "SELECT * FROM subscriptions
+         WHERE user_id = ? AND status = 'active' AND expires_at > NOW()
+         ORDER BY expires_at DESC LIMIT 1"
+    );
+    $stmt->execute([$user_id]);
+    $row = $stmt->fetch();
+    return $row ?: null;
+}
+
+/**
+ * Validates promotional coupon codes for the custom payment gateway.
+ *
+ * @param string $code     Entered promo code
+ * @param float  $subtotal Original price
+ * @return array ['valid' => bool, 'code' => string, 'discount' => float, 'final' => float, 'label' => string]
+ */
+function evaluate_coupon_code(string $code, float $subtotal): array
+{
+    $clean = strtoupper(trim($code));
+    $coupons = [
+        'COURSERA50' => ['pct' => 50,  'label' => '50% Welcome Discount'],
+        'PLUS20'     => ['pct' => 20,  'label' => '20% Learner Savings'],
+        'STUDENT30'  => ['pct' => 30,  'label' => '30% Academic Discount'],
+        'SCHOLAR100' => ['pct' => 100, 'label' => '100% Financial Aid Scholarship'],
+    ];
+
+    if ($clean === '' || !isset($coupons[$clean])) {
+        return [
+            'valid'    => false,
+            'code'     => $clean,
+            'discount' => 0.00,
+            'final'    => round($subtotal, 2),
+            'label'    => 'Invalid or expired promo code.',
+        ];
+    }
+
+    $pct      = $coupons[$clean]['pct'];
+    $discount = round($subtotal * ($pct / 100), 2);
+    $final    = max(0.00, round($subtotal - $discount, 2));
+
+    return [
+        'valid'    => true,
+        'code'     => $clean,
+        'discount' => $discount,
+        'final'    => $final,
+        'label'    => $coupons[$clean]['label'] . " (-{$pct}%)",
+    ];
+}

@@ -78,9 +78,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $errors[] = 'Course description must be at least 20 characters.';
             }
 
-            // Default or existing media paths
-            $thumbnail_path = 'assets/images/course-web.svg';
+            // Default to a real online coding photograph (never an SVG illustration)
+            $thumbnail_path = 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=800&q=80';
             $video_path     = 'assets/media/sample-lecture.mp4';
+            $image_url_in   = trim($_POST['thumbnail_url'] ?? '');
 
             if ($course_id > 0) {
                 $check = $pdo->prepare('SELECT thumbnail, video_file FROM courses WHERE id = ? AND instructor_id = ? LIMIT 1');
@@ -89,9 +90,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$existing) {
                     $errors[] = 'Course not found or you do not have permission to edit it.';
                 } else {
-                    $thumbnail_path = $existing['thumbnail'];
+                    $thumbnail_path = resolve_course_image($existing['thumbnail']);
                     $video_path     = $existing['video_file'];
                 }
+            }
+
+            if ($image_url_in !== '' && filter_var($image_url_in, FILTER_VALIDATE_URL)) {
+                $thumbnail_path = $image_url_in;
             }
 
             // Optional thumbnail image upload
@@ -474,9 +479,21 @@ require_once __DIR__ . '/includes/header.php';
         >
       </div>
 
+      <div class="form-group">
+        <label for="thumbnail_url">Online Course Cover Photo URL (Optional — or upload a photo file below)</label>
+        <input
+          type="url"
+          id="thumbnail_url"
+          name="thumbnail_url"
+          class="form-control"
+          placeholder="https://images.unsplash.com/photo-..."
+          value="<?php echo (isset($edit_course['thumbnail']) && strpos($edit_course['thumbnail'], 'http') === 0) ? clean_output($edit_course['thumbnail']) : ''; ?>"
+        >
+      </div>
+
       <div class="form-row">
         <div class="form-group">
-          <label for="thumbnail">Course Thumbnail Image (JPG/PNG/WebP - max 5 MB)</label>
+          <label for="thumbnail">Or Upload Course Cover Photo (JPG/PNG/WebP - max 5 MB)</label>
           <input type="file" id="thumbnail" name="thumbnail" class="form-control" accept="image/*">
         </div>
 
@@ -518,7 +535,7 @@ require_once __DIR__ . '/includes/header.php';
           <tbody>
             <?php foreach ($my_courses as $c): ?>
               <tr>
-                <td><img src="<?php echo clean_output($c['thumbnail']); ?>" alt="" class="table-thumb"></td>
+                <td><img src="<?php echo clean_output(resolve_course_image($c['thumbnail'])); ?>" alt="" class="table-thumb"></td>
                 <td>
                   <a href="course.php?id=<?php echo (int) $c['id']; ?>"><strong><?php echo clean_output($c['title']); ?></strong></a>
                   <div style="font-size:12px;color:var(--text-muted);"><?php echo clean_output($c['partner_name']); ?> &middot; <?php echo clean_output($c['level']); ?></div>

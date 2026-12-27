@@ -105,6 +105,20 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $courses = $stmt->fetchAll();
 
+// Ensure every course thumbnail resolves to a real online photograph + check wishlist state
+$wishlisted_ids = [];
+if (is_logged_in()) {
+    $w_stmt = $pdo->prepare('SELECT course_id FROM wishlists WHERE user_id = ?');
+    $w_stmt->execute([(int) $_SESSION['user_id']]);
+    $wishlisted_ids = array_map('intval', $w_stmt->fetchAll(PDO::FETCH_COLUMN));
+}
+
+foreach ($courses as &$item) {
+    $item['thumbnail']  = resolve_course_image($item['thumbnail'] ?? '');
+    $item['wishlisted'] = in_array((int) $item['id'], $wishlisted_ids, true);
+}
+unset($item);
+
 echo json_encode([
     'success'     => true,
     'courses'     => $courses,

@@ -30,8 +30,28 @@ const REGEX = {
   price: /^\d+(\.\d{1,2})?$/,
 
   // Duration: e.g., "4 Weeks", "6 Months", "12 min"
-  duration: /^[A-Za-z0-9\s-]{2,40}$/
+  duration: /^[A-Za-z0-9\s-]{2,40}$/,
+
+  // Payment Gateway Card Number: 15 or 16 numeric digits (after stripping spaces)
+  cardNumber: /^\d{15,16}$/,
+
+  // Payment Gateway Expiry: MM/YY (month 01-12)
+  cardExpiry: /^(0[1-9]|1[0-2])\/\d{2}$/,
+
+  // Payment Gateway CVV: 3 or 4 numeric digits
+  cardCvv: /^\d{3,4}$/,
+
+  // Mobile Wallet Phone: 11 digits starting with 03 (e.g. 03001234567)
+  walletPhone: /^03\d{9}$/,
+
+  // Mobile Wallet MPIN: 4 numeric digits
+  walletMpin: /^\d{4}$/
 };
+
+// Expose regex patterns & field helpers globally for payment gateway controller
+window.COURSERA_REGEX = REGEX;
+window.setFieldError = setFieldError;
+window.clearFieldError = clearFieldError;
 
 /**
  * Displays an inline error message below an input field and marks it invalid.
