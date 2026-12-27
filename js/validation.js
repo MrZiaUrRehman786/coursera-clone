@@ -48,8 +48,37 @@ const REGEX = {
   walletMpin: /^\d{4}$/
 };
 
-// Expose regex patterns & field helpers globally for payment gateway controller
+// Expose regex patterns, Luhn checksum & expiry helpers globally for payment gateway
+function isValidLuhnClient(digits) {
+  if (!/^\d{15,16}$/.test(digits)) return false;
+  let sum = 0;
+  let alt = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let n = parseInt(digits.charAt(i), 10);
+    if (alt) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+    alt = !alt;
+  }
+  return (sum % 10) === 0;
+}
+
+function isCardExpiredClient(expiry) {
+  const match = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(expiry);
+  if (!match) return true;
+  const expMonth = parseInt(match[1], 10);
+  const expYear = 2000 + parseInt(match[2], 10);
+  const now = new Date();
+  const curYear = now.getFullYear();
+  const curMonth = now.getMonth() + 1;
+  return expYear < curYear || (expYear === curYear && expMonth < curMonth);
+}
+
 window.COURSERA_REGEX = REGEX;
+window.isValidLuhnClient = isValidLuhnClient;
+window.isCardExpiredClient = isCardExpiredClient;
 window.setFieldError = setFieldError;
 window.clearFieldError = clearFieldError;
 

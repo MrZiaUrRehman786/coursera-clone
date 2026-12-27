@@ -104,6 +104,12 @@ require_once __DIR__ . '/includes/header.php';
       <section class="card checkout-form-card">
         <h2 style="margin-top:0;font-size:20px;">1. Choose payment method</h2>
 
+        <!-- Gateway Decline / Validation Error Alert Box -->
+        <div id="gatewayErrorBanner" class="gateway-decline-alert" role="alert">
+          <div class="gateway-decline-code" id="gatewayErrorCode">ERR_CARD_DECLINED</div>
+          <div id="gatewayErrorText" style="font-weight:600;">Your payment could not be authorized.</div>
+        </div>
+
         <!-- Payment Method Tabs -->
         <div class="gateway-tabs" role="tablist" aria-label="Payment gateway methods">
           <button type="button" class="gateway-tab active" data-method="card">
@@ -131,6 +137,25 @@ require_once __DIR__ . '/includes/header.php';
 
           <!-- METHOD A: INTERACTIVE CREDIT / DEBIT CARD PANEL -->
           <div class="gateway-panel active" id="panel_card">
+            <!-- 1-Click Test Card Scenarios (Approved vs Bank Declines) -->
+            <div class="test-cards-bar">
+              <strong style="color:var(--text-dark);">Quick Gateway Test Scenarios (Click to auto-fill):</strong>
+              <div class="test-cards-btns">
+                <button type="button" class="test-card-chip" data-fill-card="4242 4242 4242 4242" data-fill-exp="08/29" data-fill-cvv="424">
+                  &#10004; Approved Visa (4242)
+                </button>
+                <button type="button" class="test-card-chip chip-decline" data-fill-card="4000 0000 0000 9995" data-fill-exp="08/29" data-fill-cvv="321">
+                  &#10007; Decline: Insufficient Funds
+                </button>
+                <button type="button" class="test-card-chip chip-decline" data-fill-card="4000 0000 0000 0069" data-fill-exp="08/29" data-fill-cvv="911">
+                  &#10007; Decline: Bank Blocked
+                </button>
+                <button type="button" class="test-card-chip chip-decline" data-fill-card="4242 4242 4242 4242" data-fill-exp="01/23" data-fill-cvv="123">
+                  &#10007; Expired Card (01/23)
+                </button>
+              </div>
+            </div>
+
             <!-- Live Visual Credit Card Preview -->
             <div class="virtual-card-preview" id="virtualCardPreview">
               <div class="vcard-top">

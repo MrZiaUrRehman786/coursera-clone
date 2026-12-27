@@ -15,6 +15,55 @@
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/helpers.php';
 
+/**
+ * Validates a credit/debit card number using the standard Luhn Modulo-10 checksum.
+ *
+ * @param string $digits Numeric card digits (15 or 16 digits)
+ * @return bool True if checksum passes
+ */
+function is_valid_luhn(string $digits): bool
+{
+    $sum = 0;
+    $alt = false;
+    for ($i = strlen($digits) - 1; $i >= 0; $i--) {
+        $n = (int) $digits[$i];
+        if ($alt) {
+            $n *= 2;
+            if ($n > 9) {
+                $n -= 9;
+            }
+        }
+        $sum += $n;
+        $alt = !$alt;
+    }
+    return ($sum % 10) === 0;
+}
+
+/**
+ * Checks whether a card expiry string (MM/YY) is in the past.
+ *
+ * @param string $expiry Formatted MM/YY
+ * @return bool True if expired
+ */
+function is_card_expired(string $expiry): bool
+{
+    if (!preg_match('/^(0[1-9]|1[0-2])\/(\d{2})$/', $expiry, $m)) {
+        return true;
+    }
+    $exp_month = (int) $m[1];
+    $exp_year  = 2000 + (int) $m[2];
+    $cur_year  = (int) date('Y');
+    $cur_month = (int) date('n');
+
+    if ($exp_year < $cur_year) {
+        return true;
+    }
+    if ($exp_year === $cur_year && $exp_month < $cur_month) {
+        return true;
+    }
+    return false;
+}
+
 start_secure_session(true);
 header('Content-Type: application/json');
 
@@ -132,37 +181,79 @@ if ($action === 'process_payment') {
         $cvv    = trim($_POST['card_cvv'] ?? '');
 
         if (!preg_match("/^[A-Za-z][A-Za-z\s.'-]{1,59}$/", $holder)) {
-            echo json_encode(['success' => false, 'error' => 'Please enter a valid cardholder name.']);
+            echo json_encode(['success' => false, 'error_code' => 'ERR_INVALID_HOLDER', 'error' => 'Please enter the full cardholder name as printed on the card.']);
             exit;
         }
         if (!preg_match('/^\d{15,16}$/', $digits)) {
-            echo json_encode(['success' => false, 'error' => 'Please enter a valid 15 or 16-digit card number.']);
+            echo json_encode(['success' => false, 'error_code' => 'ERR_CARD_LENGTH', 'error' => 'Card number must be 16 digits (or 15 digits for American Express).']);
+            exit;
+        }
+        if (!is_valid_luhn($digits)) {
+            echo json_encode(['success' => false, 'error_code' => 'ERR_LUHN_CHECKSUM', 'error' => 'Invalid card number (failed Luhn security checksum). Please check digits.']);
             exit;
         }
         if (!preg_match('/^(0[1-9]|1[0-2])\/\d{2}$/', $expiry)) {
-            echo json_encode(['success' => false, 'error' => 'Enter card expiry in MM/YY format.']);
+            echo json_encode(['success' => false, 'error_code' => 'ERR_EXPIRY_FORMAT', 'error' => 'Enter card expiry in valid MM/YY format.']);
             exit;
         }
-        if (!preg_match('/^\d{3,4}$/', $cvv)) {
-            echo json_encode(['success' => false, 'error' => 'Enter a valid 3 or 4-digit CVV security code.']);
+        if (is_card_expired($expiry)) {
+            echo json_encode(['success' => false, 'error_code' => 'ERR_CARD_EXPIRED', 'error' => 'This card has expired (' . $expiry . '). Please use a card with a future expiry date.']);
             exit;
         }
 
-        // Detect card network brand from prefix
+        // Detect card network brand & enforce network-specific CVV rules
+        $is_amex = (bool) preg_match('/^3[47]/', $digits);
+        if ($is_amex && strlen($digits) !== 15) {
+            echo json_encode(['success' => false, 'error_code' => 'ERR_AMEX_LENGTH', 'error' => 'American Express cards must be exactly 15 digits.']);
+            exit;
+        }
+        if (!$is_amex && strlen($digits) !== 16) {
+            echo json_encode(['success' => false, 'error_code' => 'ERR_CARD_LENGTH', 'error' => 'Visa and Mastercard numbers must be exactly 16 digits.']);
+            exit;
+        }
+        $expected_cvv_len = $is_amex ? 4 : 3;
+        if (!preg_match('/^\d{' . $expected_cvv_len . '}$/', $cvv) || $cvv === '000' || $cvv === '0000') {
+            echo json_encode(['success' => false, 'error_code' => 'ERR_CVV_SECURITY_FAIL', 'error' => 'CVV security verification failed. Enter a valid ' . $expected_cvv_len . '-digit code.']);
+            exit;
+        }
+
+        // Simulated Bank / Issuer Decline Triggers (for realistic gateway error testing)
+        $last4_check = substr($digits, -4);
+        if ($last4_check === '9995' || $last4_check === '0002') {
+            echo json_encode([
+                'success'    => false,
+                'error_code' => 'ERR_INSUFFICIENT_FUNDS',
+                'error'      => 'Your issuing bank declined this transaction due to insufficient funds. Please try another card or payment method.',
+            ]);
+            exit;
+        }
+        if ($last4_check === '0019' || $last4_check === '0069') {
+            echo json_encode([
+                'success'    => false,
+                'error_code' => 'ERR_ISSUER_DECLINED',
+                'error'      => 'Transaction blocked by issuing bank fraud protection (do_not_honor). Contact your bank or use another card.',
+            ]);
+            exit;
+        }
+
         if (strpos($digits, '4') === 0) {
             $card_brand = 'VISA';
         } elseif (preg_match('/^5[1-5]/', $digits)) {
             $card_brand = 'MASTERCARD';
-        } elseif (preg_match('/^3[47]/', $digits)) {
+        } elseif ($is_amex) {
             $card_brand = 'AMEX';
         } else {
             $card_brand = 'CARD';
         }
-        $card_last4 = substr($digits, -4);
+        $card_last4 = $last4_check;
     } elseif ($gateway_method === 'paypal') {
-        $pp_email = trim($_POST['paypal_email'] ?? '');
+        $pp_email = strtolower(trim($_POST['paypal_email'] ?? ''));
         if (!filter_var($pp_email, FILTER_VALIDATE_EMAIL)) {
-            echo json_encode(['success' => false, 'error' => 'Please enter a valid PayPal email address.']);
+            echo json_encode(['success' => false, 'error_code' => 'ERR_PAYPAL_INVALID_EMAIL', 'error' => 'Please enter a valid PayPal account email address.']);
+            exit;
+        }
+        if (strpos($pp_email, 'decline') !== false || strpos($pp_email, 'fail') !== false) {
+            echo json_encode(['success' => false, 'error_code' => 'ERR_PAYPAL_DECLINED', 'error' => 'PayPal Express authorization was declined by the funding source.']);
             exit;
         }
         $card_brand = 'PAYPAL';
@@ -171,17 +262,21 @@ if ($action === 'process_payment') {
         $phone = preg_replace('/\D+/', '', (string) ($_POST['wallet_phone'] ?? ''));
         $mpin  = trim($_POST['wallet_mpin'] ?? '');
         if (!preg_match('/^03\d{9}$/', $phone)) {
-            echo json_encode(['success' => false, 'error' => 'Enter a valid 11-digit mobile wallet number (03XXXXXXXXX).']);
+            echo json_encode(['success' => false, 'error_code' => 'ERR_WALLET_NUMBER', 'error' => 'Enter a valid 11-digit mobile wallet number (03XXXXXXXXX).']);
             exit;
         }
-        if (!preg_match('/^\d{4}$/', $mpin)) {
-            echo json_encode(['success' => false, 'error' => 'Enter your 4-digit mobile wallet MPIN.']);
+        if (!preg_match('/^\d{4}$/', $mpin) || $mpin === '0000') {
+            echo json_encode(['success' => false, 'error_code' => 'ERR_WALLET_INVALID_MPIN', 'error' => 'Wallet authorization failed: invalid 4-digit MPIN.']);
+            exit;
+        }
+        if (substr($phone, -4) === '0000') {
+            echo json_encode(['success' => false, 'error_code' => 'ERR_WALLET_LOW_BALANCE', 'error' => 'Mobile wallet declined: insufficient wallet balance.']);
             exit;
         }
         $card_brand = 'WALLET';
         $card_last4 = substr($phone, -4);
     } else {
-        echo json_encode(['success' => false, 'error' => 'Unsupported payment gateway method.']);
+        echo json_encode(['success' => false, 'error_code' => 'ERR_UNSUPPORTED_METHOD', 'error' => 'Unsupported payment gateway method.']);
         exit;
     }
 

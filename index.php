@@ -82,60 +82,67 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $courses = $stmt->fetchAll();
 
-// 7 Real Online Photographs for the Hero Slideshow (Minimal, crisp heading text per slide)
+// 7 Real Online Photographs for the Hero Slideshow (Stylish Tech/Course Taglines Overlaid Directly on Photo)
 $hero_slides = [
     [
-        'tag'      => 'COURSERA GLOBAL LEARNING',
-        'heading'  => 'Learn without limits',
-        'sub'      => 'World-class courses from top universities.',
+        'tag'      => 'GLOBAL TECH & UNIVERSITY LEARNING',
+        'heading'  => 'Learn without limits.',
+        'sub'      => 'Master AI, Cloud, Data & Software Engineering from Stanford, Google, and Meta.',
+        'meta'     => '7,000+ Guided Programs · Shareable Verified Certificates',
         'cta_text' => is_logged_in() ? 'Continue Learning' : 'Join for Free',
         'cta_link' => is_logged_in() ? 'my_learning.php' : 'signup.php',
         'photo'    => 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1600&q=85',
     ],
     [
-        'tag'      => 'COURSERA PLUS',
-        'heading'  => 'Unlimited access. One plan.',
-        'sub'      => '7,000+ courses and certificates unlocked.',
-        'cta_text' => 'Start Coursera Plus',
-        'cta_link' => 'pricing.php',
-        'photo'    => 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1600&q=85',
-    ],
-    [
-        'tag'      => 'ARTIFICIAL INTELLIGENCE',
-        'heading'  => 'Lead the AI revolution',
-        'sub'      => 'Specializations by Stanford & DeepLearning.AI.',
-        'cta_text' => 'Explore AI Courses',
+        'tag'      => 'GENERATIVE AI & MACHINE LEARNING',
+        'heading'  => 'Build the future with Applied AI.',
+        'sub'      => 'Hands-on Neural Networks, LLMs & Deep Learning taught by Stanford pioneers.',
+        'meta'     => 'Stanford University · DeepLearning.AI Specialization',
+        'cta_text' => 'Explore AI Programs',
         'cta_link' => 'index.php?category=Artificial+Intelligence#catalogSection',
         'photo'    => 'https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=1600&q=85',
     ],
     [
-        'tag'      => 'PROFESSIONAL CERTIFICATES',
-        'heading'  => 'Job-ready in 6 months',
-        'sub'      => 'Career credentials from Google, Meta & IBM.',
-        'cta_text' => 'View Career Paths',
-        'cta_link' => '#careerSection',
+        'tag'      => 'COURSERA PLUS ALL-ACCESS',
+        'heading'  => 'One subscription. Unlimited skills.',
+        'sub'      => 'Unlock 7,000+ paid courses, specializations & career certificates with zero limits.',
+        'meta'     => 'Save $309 on Annual · Cancel Anytime',
+        'cta_text' => 'Unlock Coursera Plus',
+        'cta_link' => 'pricing.php',
+        'photo'    => 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1600&q=85',
+    ],
+    [
+        'tag'      => 'FULL-STACK SOFTWARE ENGINEERING',
+        'heading'  => 'Launch your developer career.',
+        'sub'      => 'Go from beginner to job-ready in modern Front-End, PHP, SQL & Cloud Architecture.',
+        'meta'     => 'Meta & University of Michigan Professional Tracks',
+        'cta_text' => 'View Coding Tracks',
+        'cta_link' => 'index.php?category=Web+Development#catalogSection',
         'photo'    => 'https://images.unsplash.com/photo-1573164713988-8665fc963095?auto=format&fit=crop&w=1600&q=85',
     ],
     [
-        'tag'      => 'ONLINE DEGREES',
-        'heading'  => 'Earn a top university degree',
-        'sub'      => '100% online Master’s & Bachelor’s programs.',
-        'cta_text' => 'Discover Degrees',
+        'tag'      => 'ACCREDITED ONLINE DEGREES',
+        'heading'  => 'Earn an elite university degree.',
+        'sub'      => '100% online Master’s & Executive programs designed for ambitious working professionals.',
+        'meta'     => 'Stanford · Michigan · Yale · Illinois',
+        'cta_text' => 'Explore Degrees',
         'cta_link' => '#degreesSection',
         'photo'    => 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=1600&q=85',
     ],
     [
-        'tag'      => 'DATA & CLOUD',
-        'heading'  => 'Master data & cloud systems',
-        'sub'      => 'Hands-on labs in SQL, AWS & analytics.',
-        'cta_text' => 'Browse Data Science',
+        'tag'      => 'DATA SCIENCE & CLOUD COMPUTING',
+        'heading'  => 'Turn complex data into impact.',
+        'sub'      => 'Master SQL analytics, executive dashboards, and resilient AWS cloud infrastructure.',
+        'meta'     => 'Google Data Analytics · AWS Solutions Architect',
+        'cta_text' => 'Browse Data & Cloud',
         'cta_link' => 'index.php?category=Data+Science#catalogSection',
         'photo'    => 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=1600&q=85',
     ],
     [
-        'tag'      => 'COURSERA FOR TEAMS',
-        'heading'  => 'Transform your workforce',
-        'sub'      => 'Upskill teams with verified skill academies.',
+        'tag'      => 'CYBERSECURITY & ENTERPRISE TEAMS',
+        'heading'  => 'Defend systems. Empower teams.',
+        'sub'      => 'Upskill engineers in cybersecurity defense, secure authentication, and cloud governance.',
+        'meta'     => 'IBM Security Academy · Coursera for Teams',
         'cta_text' => 'Coursera for Teams',
         'cta_link' => 'checkout.php?plan=teams_annual',
         'photo'    => 'https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=1600&q=85',
@@ -156,79 +163,71 @@ $collaborators = [
     ['name' => 'AWS',                    'style' => 'font-brand-ibm'],
 ];
 
-// Role-Based Career Academies (Real Workplace Photography)
+// Role-Based Career Academies — 3 Wide Coursera Cards (Matching Certificates & Degrees Grid)
 $career_roles = [
     [
-        'role'     => 'Front-End Developer',
-        'partner'  => 'Meta Professional Certificate',
-        'salary'   => '$92,400',
-        'openings' => '34,200+ jobs open',
-        'skills'   => 'HTML5, CSS3, JavaScript, Responsive UI',
-        'category' => 'Web Development',
-        'photo'    => 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=700&q=80',
+        'role'       => 'Full-Stack & Front-End Engineer',
+        'partner'    => 'Meta & University of Michigan',
+        'credential' => 'PROFESSIONAL CERTIFICATE TRACK',
+        'salary'     => '$98,400',
+        'openings'   => '42,600+ openings',
+        'duration'   => '6 Months · Beginner Friendly',
+        'skills'     => 'HTML5 · CSS3 · JavaScript · PHP 8 · MySQL',
+        'desc'       => 'Architect responsive web applications, interactive UIs, and secure database-backed backends.',
+        'category'   => 'Web Development',
+        'photo'      => 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=900&q=80',
     ],
     [
-        'role'     => 'Data Analyst',
-        'partner'  => 'Google Professional Certificate',
-        'salary'   => '$86,900',
-        'openings' => '48,500+ jobs open',
-        'skills'   => 'SQL, Data Cleaning, Dashboards, Analytics',
-        'category' => 'Data Science',
-        'photo'    => 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=700&q=80',
+        'role'       => 'Data Scientist & Business Analyst',
+        'partner'    => 'Google & AWS Cloud Academy',
+        'credential' => 'INDUSTRY CREDENTIAL TRACK',
+        'salary'     => '$94,800',
+        'openings'   => '51,200+ openings',
+        'duration'   => '5 Months · Hands-On Labs',
+        'skills'     => 'SQL · Data Wrangling · BI Dashboards · Cloud',
+        'desc'       => 'Transform raw datasets into executive visualizations, SQL pipelines, and strategic forecasts.',
+        'category'   => 'Data Science',
+        'photo'      => 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=900&q=80',
     ],
     [
-        'role'     => 'AI & ML Engineer',
-        'partner'  => 'Stanford & DeepLearning.AI',
-        'salary'   => '$138,000',
-        'openings' => '29,800+ jobs open',
-        'skills'   => 'Supervised AI, Neural Networks, LLMs',
-        'category' => 'Artificial Intelligence',
-        'photo'    => 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=700&q=80',
-    ],
-    [
-        'role'     => 'Cybersecurity Analyst',
-        'partner'  => 'IBM Professional Certificate',
-        'salary'   => '$104,500',
-        'openings' => '41,100+ jobs open',
-        'skills'   => 'Threat Defense, Auth Security, OWASP',
-        'category' => 'Cybersecurity',
-        'photo'    => 'https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=700&q=80',
+        'role'       => 'AI, Machine Learning & Security Specialist',
+        'partner'    => 'Stanford, DeepLearning.AI & IBM',
+        'credential' => 'SPECIALIZATION TRACK',
+        'salary'     => '$138,500',
+        'openings'   => '36,900+ openings',
+        'duration'   => '4 Months · Applied Projects',
+        'skills'     => 'Neural Nets · Generative AI · Cyber Defense',
+        'desc'       => 'Train predictive machine learning models, deploy LLM workflows, and harden enterprise security.',
+        'category'   => 'Artificial Intelligence',
+        'photo'      => 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=900&q=80',
     ],
 ];
 
-// Accredited Online University Degrees (Real University Campus Photography)
+// Accredited Online University Degrees — 3 Wide Coursera Degree Cards
 $degree_programs = [
     [
         'university' => 'Stanford University',
-        'degree'     => 'Master of Science in Artificial Intelligence',
-        'tuition'    => '100% Online · 24 Months',
-        'deadline'   => 'Applications open for Fall Cohort',
-        'photo'      => 'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=700&q=80',
+        'degree'     => 'Master of Science in Artificial Intelligence & Machine Learning',
+        'tuition'    => '100% Online · 24 Months · Accredited M.S.',
+        'deadline'   => 'Fall Cohort Applications Open · Financial Aid Available',
+        'photo'      => 'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=900&q=80',
         'course_id'  => 3,
     ],
     [
         'university' => 'University of Michigan',
-        'degree'     => 'Master of Applied Data & Web Engineering',
-        'tuition'    => '100% Online · 18–24 Months',
-        'deadline'   => 'No GRE required · Financial aid eligible',
-        'photo'      => 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=700&q=80',
+        'degree'     => 'Master of Applied Data Science & Software Systems',
+        'tuition'    => '100% Online · 18–24 Months · Accredited M.S.',
+        'deadline'   => 'No GRE Required · Direct Admission Pathway',
+        'photo'      => 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=900&q=80',
         'course_id'  => 5,
     ],
     [
         'university' => 'Yale University',
-        'degree'     => 'Executive Master of Global Financial Strategy',
-        'tuition'    => '100% Online · 20 Months',
-        'deadline'   => 'Live faculty seminars included',
-        'photo'      => 'https://images.unsplash.com/photo-1498243691581-b145c3f54a5a?auto=format&fit=crop&w=700&q=80',
+        'degree'     => 'Executive Master of Global Business & Financial Markets',
+        'tuition'    => '100% Online · 20 Months · Executive Degree',
+        'deadline'   => 'Live Faculty Seminars · Employer Tuition Support',
+        'photo'      => 'https://images.unsplash.com/photo-1498243691581-b145c3f54a5a?auto=format&fit=crop&w=900&q=80',
         'course_id'  => 6,
-    ],
-    [
-        'university' => 'University of Illinois',
-        'degree'     => 'Master of Computer Science in Cloud Systems',
-        'tuition'    => '100% Online · 12–36 Months',
-        'deadline'   => 'Pay-per-credit flexible tuition',
-        'photo'      => 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&w=700&q=80',
-        'course_id'  => 8,
     ],
 ];
 
@@ -280,16 +279,19 @@ require_once __DIR__ . '/includes/header.php';
             <?php echo $idx === 0 ? 'fetchpriority="high"' : 'loading="lazy"'; ?>
           >
           <div class="hero-slide-overlay"></div>
-          <div class="container hero-slide-content">
-            <div class="hero-caption-box">
-              <span class="hero-slide-tag"><?php echo clean_output($slide['tag']); ?></span>
-              <h1 class="hero-slide-heading"><?php echo clean_output($slide['heading']); ?></h1>
-              <p class="hero-slide-sub"><?php echo clean_output($slide['sub']); ?></p>
-              <div class="hero-slide-actions">
-                <a href="<?php echo clean_output($slide['cta_link']); ?>" class="btn btn-primary hero-cta-btn">
-                  <?php echo clean_output($slide['cta_text']); ?>
-                </a>
-                <a href="pricing.php" class="btn hero-ghost-btn">Try Coursera Plus</a>
+          <div class="hero-slide-content">
+            <div class="container">
+              <div class="hero-caption-box">
+                <span class="hero-slide-tag"><?php echo clean_output($slide['tag']); ?></span>
+                <h1 class="hero-slide-heading"><?php echo clean_output($slide['heading']); ?></h1>
+                <p class="hero-slide-sub"><?php echo clean_output($slide['sub']); ?></p>
+                <div class="hero-slide-meta"><?php echo clean_output($slide['meta']); ?></div>
+                <div class="hero-slide-actions">
+                  <a href="<?php echo clean_output($slide['cta_link']); ?>" class="btn btn-primary hero-cta-btn">
+                    <?php echo clean_output($slide['cta_text']); ?> &rarr;
+                  </a>
+                  <a href="pricing.php" class="btn hero-ghost-btn btn-pill">Coursera Plus</a>
+                </div>
               </div>
             </div>
           </div>
@@ -349,35 +351,41 @@ require_once __DIR__ . '/includes/header.php';
         <a href="#catalogSection" class="btn btn-outline btn-sm">Explore All Roles</a>
       </div>
 
-      <div class="role-grid">
+      <div class="wide-three-grid">
         <?php foreach ($career_roles as $cr): ?>
-          <article class="role-card">
-            <div class="img-skeleton-wrap role-photo-wrap">
+          <article class="course-card academic-wide-card">
+            <div class="course-thumb-wrap img-skeleton-wrap">
               <img
                 src="<?php echo clean_output($cr['photo']); ?>"
                 alt="<?php echo clean_output($cr['role']); ?>"
-                class="role-photo lazy-fade-img"
+                class="course-thumb lazy-fade-img"
                 loading="lazy"
                 decoding="async"
               >
+              <span class="degree-online-pill"><?php echo clean_output($cr['duration']); ?></span>
+              <span class="course-price-badge"><?php echo clean_output($cr['salary']); ?> median</span>
             </div>
-            <div class="role-card-body">
-              <div class="role-partner-tag"><?php echo clean_output($cr['partner']); ?></div>
-              <h3><?php echo clean_output($cr['role']); ?></h3>
-              <p class="role-skills"><?php echo clean_output($cr['skills']); ?></p>
-              <div class="role-salary-box">
-                <div>
-                  <span class="role-stat-label">Median Salary</span>
-                  <strong><?php echo clean_output($cr['salary']); ?></strong>
-                </div>
-                <div>
-                  <span class="role-stat-label">Demand</span>
-                  <strong><?php echo clean_output($cr['openings']); ?></strong>
-                </div>
+            <div class="course-body">
+              <div class="partner-row">
+                <span class="partner-monogram"><?php echo clean_output(strtoupper(substr($cr['partner'], 0, 1))); ?></span>
+                <div class="course-partner" style="margin-bottom:0;"><?php echo clean_output($cr['partner']); ?></div>
               </div>
-              <a href="index.php?category=<?php echo urlencode($cr['category']); ?>#catalogSection" class="btn btn-outline btn-sm btn-block">
-                Explore <?php echo clean_output($cr['role']); ?> Path &rarr;
-              </a>
+              <h3 class="course-title">
+                <a href="index.php?category=<?php echo urlencode($cr['category']); ?>#catalogSection">
+                  <?php echo clean_output($cr['role']); ?>
+                </a>
+              </h3>
+              <p style="font-size:13.5px;color:var(--text-muted);margin:0 0 10px;">
+                <?php echo clean_output($cr['desc']); ?>
+              </p>
+              <div class="academic-skills-line"><?php echo clean_output($cr['skills']); ?></div>
+              <div class="course-cred-label"><?php echo clean_output($cr['credential']); ?></div>
+              <div class="course-meta">
+                <span style="font-size:12.5px;font-weight:700;color:var(--success);">&#9679; <?php echo clean_output($cr['openings']); ?></span>
+                <a href="index.php?category=<?php echo urlencode($cr['category']); ?>#catalogSection" class="btn btn-outline btn-sm">
+                  Explore Track
+                </a>
+              </div>
             </div>
           </article>
         <?php endforeach; ?>
@@ -559,25 +567,37 @@ require_once __DIR__ . '/includes/header.php';
         <a href="pricing.php" class="btn btn-outline btn-sm">Compare Tuition &amp; Plans</a>
       </div>
 
-      <div class="role-grid">
+      <div class="wide-three-grid">
         <?php foreach ($degree_programs as $deg): ?>
-          <article class="degree-card">
-            <div class="img-skeleton-wrap degree-photo-wrap">
+          <article class="course-card academic-wide-card">
+            <div class="course-thumb-wrap img-skeleton-wrap">
               <img
                 src="<?php echo clean_output($deg['photo']); ?>"
                 alt="<?php echo clean_output($deg['university']); ?>"
-                class="degree-photo lazy-fade-img"
+                class="course-thumb lazy-fade-img"
                 loading="lazy"
                 decoding="async"
               >
-              <span class="degree-online-pill">100% ONLINE</span>
+              <span class="degree-online-pill">100% ONLINE DEGREE</span>
             </div>
-            <div class="degree-card-body">
-              <div class="degree-univ"><?php echo clean_output($deg['university']); ?></div>
-              <h3><?php echo clean_output($deg['degree']); ?></h3>
-              <p class="degree-meta"><?php echo clean_output($deg['tuition']); ?></p>
-              <p class="degree-deadline">&#10004; <?php echo clean_output($deg['deadline']); ?></p>
-              <a href="course.php?id=<?php echo (int) $deg['course_id']; ?>" class="degree-link">View Curriculum &amp; Admissions &rarr;</a>
+            <div class="course-body">
+              <div class="partner-row">
+                <span class="partner-monogram"><?php echo clean_output(strtoupper(substr($deg['university'], 0, 1))); ?></span>
+                <div class="course-partner" style="margin-bottom:0;"><?php echo clean_output($deg['university']); ?></div>
+              </div>
+              <h3 class="course-title">
+                <a href="course.php?id=<?php echo (int) $deg['course_id']; ?>">
+                  <?php echo clean_output($deg['degree']); ?>
+                </a>
+              </h3>
+              <p style="font-size:13.5px;color:var(--text-muted);margin:0 0 8px;">
+                <?php echo clean_output($deg['tuition']); ?>
+              </p>
+              <p class="degree-deadline" style="margin-bottom:12px;">&#10004; <?php echo clean_output($deg['deadline']); ?></p>
+              <div class="course-meta">
+                <span class="course-cred-label" style="margin:0;">ACCREDITED MASTER&apos;S</span>
+                <a href="course.php?id=<?php echo (int) $deg['course_id']; ?>" class="btn btn-outline btn-sm">View Program</a>
+              </div>
             </div>
           </article>
         <?php endforeach; ?>

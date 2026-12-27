@@ -2,7 +2,7 @@
 /**
  * ============================================================================
  * includes/header.php
- * Coursera Institutional Top Ribbon, Sticky Header, Sidebar & Loading Bar
+ * Coursera Institutional Top Ribbon, Compact Single-Row Navbar & Sidebar Drawer
  * ============================================================================
  */
 
@@ -24,6 +24,14 @@ if (is_logged_in()) {
     } catch (Throwable $e) {
         $active_sub = null;
     }
+}
+
+// Extract compact first name so logged-in navbar never stretches or wraps
+$full_user_name = trim((string) ($_SESSION['user_name'] ?? 'Account'));
+$short_name     = explode(' ', $full_user_name)[0] ?: 'Account';
+if ($short_name === 'Dr.' || $short_name === 'Mr.' || $short_name === 'Ms.') {
+    $parts      = explode(' ', $full_user_name);
+    $short_name = isset($parts[1]) ? ($parts[0] . ' ' . $parts[1]) : $full_user_name;
 }
 ?>
 <!DOCTYPE html>
@@ -50,21 +58,21 @@ if (is_logged_in()) {
   <!-- Global Top Page Loading Progress Bar -->
   <div id="topLoadingBar" class="top-loading-bar" aria-hidden="true"></div>
 
-  <!-- COURSERA INSTITUTIONAL TOP BLACK BAR (Exact Coursera Detail) -->
+  <!-- COURSERA INSTITUTIONAL TOP BAR -->
   <div class="coursera-top-ribbon">
     <div class="container top-ribbon-inner">
       <nav class="top-ribbon-links" aria-label="Audience segments">
         <a href="index.php" class="<?php echo ($current_page === 'index.php' || $current_page === 'course.php') ? 'active' : ''; ?>">For Individuals</a>
         <a href="index.php#enterpriseSection">For Businesses</a>
         <a href="index.php#degreesSection">For Universities</a>
-        <a href="pricing.php">For Teams &amp; Plans</a>
+        <a href="pricing.php" class="<?php echo $current_page === 'pricing.php' ? 'active' : ''; ?>">Coursera Plus</a>
       </nav>
       <div class="top-ribbon-promo">
         <?php if ($active_sub): ?>
-          <span class="plus-pill-sm">COURSERA PLUS ACTIVE</span>
+          <span class="plus-pill-sm">PLUS ACTIVE</span>
           <span>Unlimited catalog unlocked</span>
         <?php else: ?>
-          <a href="pricing.php">Unlock 7,000+ courses with <strong>Coursera Plus</strong> &rarr;</a>
+          <a href="pricing.php">Save $309/yr on <strong>Coursera Plus Annual</strong> &rarr;</a>
         <?php endif; ?>
       </div>
     </div>
@@ -85,15 +93,9 @@ if (is_logged_in()) {
     <div class="sidebar-body">
       <div class="sidebar-group">
         <div class="sidebar-group-title">Subscriptions &amp; Degrees</div>
-        <a href="pricing.php" class="sidebar-link">
-          <span><strong>Coursera Plus</strong> &amp; Plans</span>
-        </a>
-        <a href="index.php#careerSection" class="sidebar-link">
-          <span>Career Academies</span>
-        </a>
-        <a href="index.php#degreesSection" class="sidebar-link">
-          <span>Online University Degrees</span>
-        </a>
+        <a href="pricing.php" class="sidebar-link"><span><strong>Coursera Plus</strong> &amp; Plans</span></a>
+        <a href="index.php#careerSection" class="sidebar-link"><span>Career Academies</span></a>
+        <a href="index.php#degreesSection" class="sidebar-link"><span>Online University Degrees</span></a>
       </div>
 
       <div class="sidebar-group">
@@ -126,12 +128,12 @@ if (is_logged_in()) {
     </div>
   </aside>
 
-  <!-- Top Coursera-Style Sticky Navigation Header -->
+  <!-- Top Coursera-Style Sticky Navigation Header (Compact, Never Bulky) -->
   <header class="site-header">
     <div class="container header-inner">
-      <!-- Sidebar Menu Trigger + Coursera Wordmark Logo with Subscript -->
+      <!-- Left: Sidebar Trigger + Wordmark -->
       <div class="header-brand-group">
-        <button type="button" class="sidebar-open-btn" id="sidebarOpenBtn" aria-label="Open navigation sidebar" title="Browse subjects & menu">
+        <button type="button" class="sidebar-open-btn" id="sidebarOpenBtn" aria-label="Open navigation sidebar" title="Explore subjects & menu">
           <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="3" y1="6" x2="21" y2="6"></line>
             <line x1="3" y1="12" x2="21" y2="12"></line>
@@ -144,8 +146,8 @@ if (is_logged_in()) {
         </a>
       </div>
 
-      <!-- Enhanced Coursera Pill Search Bar -->
-      <form action="index.php" method="GET" class="header-search-form" id="headerSearchForm" role="search">
+      <!-- Center: Balanced Search Bar -->
+      <form action="index.php" method="GET" class="header-search-form <?php echo is_logged_in() ? 'is-auth-search' : ''; ?>" id="headerSearchForm" role="search">
         <span class="search-leading-icon" aria-hidden="true">
           <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="11" cy="11" r="8"></circle>
@@ -174,33 +176,34 @@ if (is_logged_in()) {
         &#9776;
       </button>
 
-      <!-- Primary Navigation Links -->
+      <!-- Right: Crisp Single-Row Action Bar (Fixed Shapes & Widths) -->
       <nav class="main-nav" id="mainNav" aria-label="Main navigation">
-        <a href="index.php#degreesSection" class="nav-link">Degrees</a>
-        <a href="pricing.php" class="nav-link nav-plus-link <?php echo $current_page === 'pricing.php' ? 'active' : ''; ?>">
-          Coursera <span class="plus-tag">PLUS</span>
-        </a>
-
         <?php if (is_logged_in()): ?>
-          <a href="my_learning.php" class="nav-link <?php echo $current_page === 'my_learning.php' ? 'active' : ''; ?>">My Learning</a>
+          <a href="pricing.php" class="nav-link <?php echo $current_page === 'pricing.php' ? 'active' : ''; ?>">
+            Plans
+          </a>
+          <a href="my_learning.php" class="nav-link <?php echo $current_page === 'my_learning.php' ? 'active' : ''; ?>">
+            My Learning
+          </a>
 
           <?php if (is_instructor()): ?>
-            <a href="instructor.php" class="nav-link <?php echo $current_page === 'instructor.php' ? 'active' : ''; ?>">Studio</a>
+            <a href="instructor.php" class="nav-link <?php echo $current_page === 'instructor.php' ? 'active' : ''; ?>">
+              Studio
+            </a>
           <?php endif; ?>
 
-          <a href="profile.php" class="nav-link nav-user <?php echo $current_page === 'profile.php' ? 'active' : ''; ?>">
+          <a href="profile.php" class="user-chip-link <?php echo $current_page === 'profile.php' ? 'active' : ''; ?>" title="<?php echo clean_output($full_user_name); ?>">
             <img
               src="<?php echo clean_output(resolve_avatar_image($_SESSION['user_avatar'] ?? '')); ?>"
               alt="Profile"
               class="nav-avatar"
             >
-            <span><?php echo clean_output($_SESSION['user_name'] ?? 'Account'); ?></span>
+            <span class="user-chip-name"><?php echo clean_output($short_name); ?></span>
             <?php if ($active_sub): ?>
               <span class="plus-tag">PLUS</span>
             <?php endif; ?>
           </a>
 
-          <!-- Live Session Timeout Indicator -->
           <span class="session-badge" id="sessionTimerBadge" title="Automatic inactivity session timeout">
             <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="10"></circle>
@@ -209,13 +212,17 @@ if (is_logged_in()) {
             <span id="sessionTimerText">--:--</span>
           </span>
 
-          <a href="logout.php" class="btn btn-outline btn-sm">Log Out</a>
+          <a href="logout.php" class="btn btn-outline btn-nav">Log Out</a>
         <?php else: ?>
+          <a href="index.php#degreesSection" class="nav-link">Degrees</a>
+          <a href="pricing.php" class="nav-link <?php echo $current_page === 'pricing.php' ? 'active' : ''; ?>">
+            Coursera <span class="plus-tag">PLUS</span>
+          </a>
           <a href="login.php" class="nav-link <?php echo $current_page === 'login.php' ? 'active' : ''; ?>">Log In</a>
-          <a href="signup.php" class="btn btn-primary btn-sm">Join for Free</a>
+          <a href="signup.php" class="btn btn-primary btn-nav">Join for Free</a>
         <?php endif; ?>
 
-        <!-- Dark / Light Mode Toggle Button -->
+        <!-- Compact Icon + Label Theme Toggle -->
         <button
           type="button"
           id="themeToggleBtn"
@@ -226,7 +233,7 @@ if (is_logged_in()) {
           <span id="themeToggleIcon" class="theme-icon-wrap" aria-hidden="true">
             <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
           </span>
-          <span id="themeToggleText">Dark</span>
+          <span id="themeToggleText" class="theme-label-text">Dark</span>
         </button>
       </nav>
     </div>

@@ -1097,10 +1097,48 @@ document.addEventListener('DOMContentLoaded', function () {
     const cardHolderIn = document.getElementById('card_holder');
     const cardExpIn = document.getElementById('card_expiry');
     const cardCvvIn = document.getElementById('card_cvv');
+    const errBanner = document.getElementById('gatewayErrorBanner');
+    const errCodeEl = document.getElementById('gatewayErrorCode');
+    const errTextEl = document.getElementById('gatewayErrorText');
+
+    function showGatewayDecline(code, message) {
+      if (!errBanner) return;
+      if (errCodeEl) errCodeEl.textContent = code || 'ERR_GATEWAY_DECLINED';
+      if (errTextEl) errTextEl.textContent = message;
+      errBanner.classList.add('visible');
+      errBanner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function clearGatewayDecline() {
+      if (errBanner) errBanner.classList.remove('visible');
+    }
+
+    // 1-Click Test Card Scenario Chips
+    document.querySelectorAll('.test-card-chip').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        clearGatewayDecline();
+        if (cardNumIn) {
+          cardNumIn.value = chip.dataset.fillCard || '';
+          cardNumIn.dispatchEvent(new Event('input'));
+          window.clearFieldError(cardNumIn);
+        }
+        if (cardExpIn) {
+          cardExpIn.value = chip.dataset.fillExp || '';
+          cardExpIn.dispatchEvent(new Event('input'));
+          window.clearFieldError(cardExpIn);
+        }
+        if (cardCvvIn) {
+          cardCvvIn.value = chip.dataset.fillCvv || '';
+          window.clearFieldError(cardCvvIn);
+        }
+        showToast('Test card loaded into payment gateway.', 'info');
+      });
+    });
 
     // Switch Payment Gateway Method Tabs
     methodTabs.forEach(function (tab) {
       tab.addEventListener('click', function () {
+        clearGatewayDecline();
         methodTabs.forEach((t) => t.classList.remove('active'));
         tab.classList.add('active');
         const method = tab.dataset.method;
@@ -1202,32 +1240,45 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     }
 
-    // Submit Payment Gateway Form with Client RegExp Validation & Animated Gateway Modal
+    // Submit Payment Gateway Form with Luhn, Future-Expiry & Network Validation
     gatewayForm.addEventListener('submit', async function (event) {
       event.preventDefault();
+      clearGatewayDecline();
       const rx = window.COURSERA_REGEX || {};
       const method = methodInput.value;
       let valid = true;
 
       if (method === 'card') {
         const rawDigits = cardNumIn.value.replace(/\D/g, '');
+        const isAmex = /^3[47]/.test(rawDigits);
+        const cvvVal = cardCvvIn.value.trim();
+
         if (!rx.fullName.test(cardHolderIn.value.trim())) {
           window.setFieldError(cardHolderIn, 'Enter the cardholder full name.');
           valid = false;
         } else window.clearFieldError(cardHolderIn);
 
         if (!rx.cardNumber.test(rawDigits)) {
-          window.setFieldError(cardNumIn, 'Enter a valid 15 or 16-digit card number.');
+          window.setFieldError(cardNumIn, isAmex ? 'Amex card must be 15 digits.' : 'Card number must be 16 digits.');
+          valid = false;
+        } else if (window.isValidLuhnClient && !window.isValidLuhnClient(rawDigits)) {
+          window.setFieldError(cardNumIn, 'Invalid card number (failed Luhn security checksum).');
+          showGatewayDecline('ERR_LUHN_CHECKSUM', 'Card number failed Luhn modulo-10 checksum verification.');
           valid = false;
         } else window.clearFieldError(cardNumIn);
 
         if (!rx.cardExpiry.test(cardExpIn.value.trim())) {
           window.setFieldError(cardExpIn, 'Use valid MM/YY format (e.g., 08/29).');
           valid = false;
+        } else if (window.isCardExpiredClient && window.isCardExpiredClient(cardExpIn.value.trim())) {
+          window.setFieldError(cardExpIn, 'This card is expired.');
+          showGatewayDecline('ERR_CARD_EXPIRED', 'Card expiration date (' + cardExpIn.value.trim() + ') is in the past.');
+          valid = false;
         } else window.clearFieldError(cardExpIn);
 
-        if (!rx.cardCvv.test(cardCvvIn.value.trim())) {
-          window.setFieldError(cardCvvIn, 'Enter 3 or 4-digit CVV.');
+        const expectedCvvLen = isAmex ? 4 : 3;
+        if (!new RegExp('^\\d{' + expectedCvvLen + '}$').test(cvvVal) || /^0+$/.test(cvvVal)) {
+          window.setFieldError(cardCvvIn, 'Enter a valid ' + expectedCvvLen + '-digit security code.');
           valid = false;
         } else window.clearFieldError(cardCvvIn);
       } else if (method === 'paypal') {
@@ -1244,8 +1295,8 @@ document.addEventListener('DOMContentLoaded', function () {
           valid = false;
         } else window.clearFieldError(phIn);
 
-        if (!rx.walletMpin.test(pinIn.value.trim())) {
-          window.setFieldError(pinIn, 'Enter 4-digit wallet MPIN.');
+        if (!rx.walletMpin.test(pinIn.value.trim()) || pinIn.value.trim() === '0000') {
+          window.setFieldError(pinIn, 'Enter a valid 4-digit wallet MPIN (cannot be 0000).');
           valid = false;
         } else window.clearFieldError(pinIn);
       }
@@ -1258,6 +1309,8 @@ document.addEventListener('DOMContentLoaded', function () {
       const stageSub = document.getElementById('gatewayStageSub');
       const submitBtn = document.getElementById('payNowSubmitBtn');
       submitBtn.disabled = true;
+      if (stageTitle) stageTitle.textContent = 'Connecting to Secure Gateway...';
+      if (stageSub) stageSub.textContent = 'Encrypting transaction payload via 256-bit TLS.';
       if (modal) modal.style.display = 'flex';
 
       setTimeout(() => {
@@ -1296,6 +1349,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!data.success) {
           if (modal) modal.style.display = 'none';
           submitBtn.disabled = false;
+          showGatewayDecline(data.error_code || 'ERR_PAYMENT_DECLINED', data.error || 'Payment declined by issuing bank.');
           showToast(data.error || 'Payment declined.', 'error');
           return;
         }
@@ -1309,6 +1363,7 @@ document.addEventListener('DOMContentLoaded', function () {
       } catch (err) {
         if (modal) modal.style.display = 'none';
         submitBtn.disabled = false;
+        showGatewayDecline('ERR_GATEWAY_TIMEOUT', 'Gateway connection interrupted. No charge was made.');
         showToast('Gateway connection interrupted. No charge was made.', 'error');
       }
     });
